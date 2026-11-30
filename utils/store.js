@@ -649,18 +649,7 @@ function deleteQuietDate(dateId) {
 }
 
 function dateCandidates() {
-  const rows = cache.profile.dates.slice()
-  const since = cache.profile.togetherSince
-  if (since && !rows.some((item) => item.kind === 'anniversary' && String(item.date || '').slice(5) === since.slice(5) && item.yearly)) {
-    rows.push({
-      id: 'together',
-      title: '在一起纪念日',
-      date: since,
-      kind: 'anniversary',
-      yearly: true
-    })
-  }
-  return rows
+  return cache.profile.dates.slice()
 }
 
 function decorateQuietDate(item, occurrence) {

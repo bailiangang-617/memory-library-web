@@ -798,13 +798,7 @@ function toyousEntries() {
 }
 
 function quietDates() {
-  const profile = archiveData()
-  const rows = (profile.dates || []).slice()
-  const since = profile.togetherSince
-  if (since && !rows.some((item) => item.yearly && String(item.date || "").slice(5) === since.slice(5))) {
-    rows.push({ id: "together", title: "在一起纪念日", date: since, yearly: true })
-  }
-  return rows
+  return (archiveData().dates || []).slice()
 }
 
 function quietTitle(id) {
@@ -885,9 +879,6 @@ function nextQuietDate(profile) {
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   const rows = (profile.dates || []).slice()
-  if (profile.togetherSince && !rows.some((item) => item.yearly && String(item.date || "").slice(5) === String(profile.togetherSince).slice(5))) {
-    rows.push({ title: "在一起纪念日", date: profile.togetherSince, yearly: true })
-  }
   const upcoming = rows.map((item) => {
     const start = archiveParse(item.date)
     if (!start) return null
