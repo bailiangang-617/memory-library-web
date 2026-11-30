@@ -56,7 +56,7 @@ function $(id) {
 }
 
 function canWrite() {
-  return sessionStorage.getItem("om_role") !== "view"
+  return sessionStorage.getItem("om_role") === "edit"
 }
 
 function rememberGate(code) {
@@ -67,10 +67,13 @@ function rememberGate(code) {
 }
 
 function gateOpen() {
-  const code = sessionStorage.getItem("om_ok")
-  if (code === "heziqing" || code === "hzq") return true
+  const code = String(sessionStorage.getItem("om_ok") || "").trim().toLowerCase()
   if (code === "1") {
     rememberGate("heziqing")
+    return true
+  }
+  if (ACCESS[code]) {
+    rememberGate(code)
     return true
   }
   return false
@@ -974,8 +977,49 @@ function compareMemoDate(a, b) {
   return String(a.title || "").localeCompare(String(b.title || ""), "zh")
 }
 
+function markYearStarts(list) {
+  let last = ""
+  return list.map((item) => {
+    const yearStart = !!(item.year && item.year !== last)
+    last = item.year || last
+    return { ...item, yearStart }
+  })
+}
+
+function memoNodeHtml(item, writable) {
+  const year = item.yearStart
+    ? `<div class="year-mark"><span>${escapeHtml(item.year)}</span></div>`
+    : ""
+  const tag = item.today
+    ? `<span class="node-ribbon">今天</span>`
+    : item.yearly
+      ? `<span class="node-tag">每年</span>`
+      : ""
+  return `${year}
+    <article class="node ${item.today ? "is-today" : ""} ${item.id === state.editDateId ? "is-editing" : ""}">
+      <div class="node-mark"><i class="node-dot"></i></div>
+      <div class="node-card">
+        <div class="node-seal">
+          <span class="node-mo">${escapeHtml(item.month || "")}</span>
+          <span class="node-da">${escapeHtml(item.day || "")}</span>
+        </div>
+        <div class="node-body">
+          <div class="node-title-row">
+            <p class="node-title">${escapeHtml(item.title || "纪念日")}</p>
+            ${tag}
+          </div>
+          ${memoCountHtml(item)}
+          ${writable && !item.virtual ? `<div class="node-actions">
+            <button class="link quiet" data-act="edit-date" data-id="${escapeHtml(item.id || item.date)}" type="button">改</button>
+            <button class="link quiet" data-act="remove-date" data-id="${escapeHtml(item.id || item.date)}" type="button">去掉</button>
+          </div>` : ""}
+        </div>
+      </div>
+    </article>`
+}
+
 function webDateBoard(profile) {
-  const rows = quietDates().map(decorateWebDate).map(memoCount).filter(Boolean).sort(compareMemoDate)
+  const rows = markYearStarts(quietDates().map(decorateWebDate).map(memoCount).filter(Boolean).sort(compareMemoDate))
   return {
     togetherSince: profile.togetherSince || "",
     togetherDays: daysTogetherSince(profile.togetherSince),
@@ -2062,21 +2106,17 @@ function renderDates() {
     <section class="memo-section">
       <div class="memo-section-head">
         <p class="memo-kicker">时间线</p>
+        ${writable ? `<button class="link quiet" data-act="focus-add-date" type="button">记下一日</button>` : ""}
       </div>
-      ${dates.length ? `<div class="rail-board"><div class="rail">${dates.map((item) => `
-        <article class="node ${item.today ? "is-today" : ""} ${item.id === state.editDateId ? "is-editing" : ""}">
-          <div class="node-mark"><i class="node-dot"></i></div>
-          <div class="node-card">
-            <p class="node-stamp">${escapeHtml(item.mdLong)}${item.year ? " · " + escapeHtml(item.year) : ""}${item.yearly ? " · 每年" : ""}</p>
-            <p class="node-title">${escapeHtml(item.title || "纪念日")}</p>
-            ${memoCountHtml(item)}
-            ${writable && !item.virtual ? `<div class="node-actions">
-              <button class="link quiet" data-act="edit-date" data-id="${escapeHtml(item.id || item.date)}" type="button">改</button>
-              <button class="link quiet" data-act="remove-date" data-id="${escapeHtml(item.id || item.date)}" type="button">去掉</button>
-            </div>` : ""}
-          </div>
-        </article>
-      `).join("")}</div></div>` : `<p class="muted">生日、在一起的那天，记下来就会落在这条线上。</p>`}
+      ${dates.length ? `<div class="rail-board">
+        <div class="rail-cap" aria-hidden="true">✦</div>
+        <div class="rail">${dates.map((item) => memoNodeHtml(item, writable)).join("")}</div>
+        <div class="rail-cap end" aria-hidden="true">✦</div>
+      </div>` : `<div class="rail-empty">
+        <p class="memo-flourish">✦</p>
+        <p class="rail-empty-title">还没有记下的日子</p>
+        <p class="muted">生日、在一起那天，记下来就会落在这条线上。</p>
+      </div>`}
     </section>
     ${writable ? `
     <section class="card form memo-form">
@@ -2088,7 +2128,7 @@ function renderDates() {
         ${editing ? `<button class="btn plain" data-act="cancel-edit-date" type="button">不改了</button>` : ""}
         <button class="btn primary" data-act="save-dates" type="button">${editing ? "改好了" : "收下，开始计时"}</button>
       </div>
-    </section>` : `<p class="muted">这本册子打开后，纪念只能看。</p>`}
+    </section>` : `<p class="muted memo-readonly">这本册子打开后，纪念只能看。</p>`}
   `
 }
 
@@ -2614,7 +2654,7 @@ function openTheBook() {
 }
 
 function unlock() {
-  const code = $("gate-input").value.trim()
+  const code = $("gate-input").value.trim().toLowerCase()
   if (!ACCESS[code]) {
     $("gate-error").classList.remove("hidden")
     return
@@ -2820,6 +2860,14 @@ async function onMainClick(event) {
     render()
     return
   }
+  if (act.dataset.act === "focus-add-date") {
+    if (!canWrite()) return
+    state.editDateId = ""
+    render()
+    $("a-title")?.focus()
+    $("a-title")?.scrollIntoView({ block: "center", behavior: "smooth" })
+    return
+  }
   if (act.dataset.act === "edit-date") {
     if (!canWrite()) return
     if (act.dataset.id === "together") return
@@ -2883,7 +2931,7 @@ async function onMainClick(event) {
     }
     return
   }
-  if (!canWrite() && ["edit-words", "use-backdrop", "clear-backdrop", "pick-bgm", "remove-bgm", "clear-bgm", "delete", "clear-demo", "clear", "save-edit", "demo"].includes(act.dataset.act)) return
+  if (!canWrite() && ["edit-words", "use-backdrop", "clear-backdrop", "pick-bgm", "remove-bgm", "clear-bgm", "delete", "clear-demo", "clear", "save-edit", "demo", "edit-date", "remove-date", "save-dates", "focus-add-date", "cancel-edit-date"].includes(act.dataset.act)) return
   if (act.dataset.act === "back" || act.dataset.act === "close-sheet") {
     closeSheet()
     return

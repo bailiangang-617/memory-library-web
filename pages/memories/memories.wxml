@@ -9,37 +9,59 @@
     <view class="block-title">时间线</view>
     <view class="link" bindtap="openAdd" data-kind="anniversary">记下一日</view>
   </view>
-  <view wx:if="{{!dates.length}}" class="hint">生日、在一起的那天、只对你们有意义的日子，记下来就会落在这条线上。</view>
-  <view wx:else class="rail">
-    <view wx:for="{{dates}}" wx:key="id" class="node {{item.today ? 'is-today' : ''}}" data-id="{{item.id}}" bindtap="openEdit">
-      <view class="node-mark">
-        <view class="node-dot"></view>
+  <view wx:if="{{!dates.length}}" class="rail-empty">
+    <view class="flourish">✦</view>
+    <view class="rail-empty-title">还没有记下的日子</view>
+    <view class="hint">生日、在一起那天，记下来就会落在这条线上。</view>
+  </view>
+  <view wx:else class="rail-board">
+    <view class="rail-cap">✦</view>
+    <view class="rail">
+    <block wx:for="{{dates}}" wx:key="id">
+      <view wx:if="{{item.yearStart}}" class="year-mark">
+        <text class="year-mark-text">{{item.year}}</text>
       </view>
-      <view class="node-card">
-        <view class="node-stamp">{{item.mdLong}}{{item.year ? ' · ' + item.year : ''}}{{item.yearlyLabel ? ' · ' + item.yearlyLabel : ''}}</view>
-        <view class="node-title">{{item.title}}</view>
-        <view class="node-metrics">
-          <view wx:if="{{item.hasSince}}" class="node-metric">
-            <text class="node-lab">已经</text>
-            <text class="node-num">{{item.sinceNum}}</text>
-            <text class="node-lab">天</text>
+      <view class="node {{item.today ? 'is-today' : ''}}" data-id="{{item.id}}" bindtap="openEdit">
+        <view class="node-mark">
+          <view class="node-dot"></view>
+        </view>
+        <view class="node-card">
+          <view class="node-seal">
+            <text class="node-mo">{{item.month}}</text>
+            <text class="node-da">{{item.day}}</text>
           </view>
-          <view wx:if="{{item.today}}" class="node-metric on">
-            <text class="node-lab">下次</text>
-            <text class="node-num">今天</text>
-          </view>
-          <view wx:elif="{{item.hasUntil}}" class="node-metric">
-            <text class="node-lab">还有</text>
-            <text class="node-num">{{item.untilNum}}</text>
-            <text class="node-lab">天</text>
+          <view class="node-body">
+            <view class="node-title-row">
+              <view class="node-title">{{item.title}}</view>
+              <view wx:if="{{item.today}}" class="node-ribbon">今天</view>
+              <view wx:elif="{{item.yearly}}" class="node-tag">每年</view>
+            </view>
+            <view class="node-metrics">
+              <view wx:if="{{item.hasSince}}" class="node-metric">
+                <text class="node-lab">已经</text>
+                <text class="node-num">{{item.sinceNum}}</text>
+                <text class="node-lab">天</text>
+              </view>
+              <view wx:if="{{item.today}}" class="node-metric on">
+                <text class="node-lab">下次</text>
+                <text class="node-num">今天</text>
+              </view>
+              <view wx:elif="{{item.hasUntil}}" class="node-metric">
+                <text class="node-lab">还有</text>
+                <text class="node-num">{{item.untilNum}}</text>
+                <text class="node-lab">天</text>
+              </view>
+            </view>
+            <view wx:if="{{!item.virtual}}" class="node-actions">
+              <view class="link" data-id="{{item.id}}" catchtap="openEdit">改</view>
+              <view class="tile-del" data-id="{{item.id}}" catchtap="removeDate">去掉</view>
+            </view>
           </view>
         </view>
-        <view wx:if="{{!item.virtual}}" class="node-actions">
-          <view class="link" data-id="{{item.id}}" catchtap="openEdit">改</view>
-          <view class="tile-del" data-id="{{item.id}}" catchtap="removeDate">去掉</view>
-        </view>
       </view>
+    </block>
     </view>
+    <view class="rail-cap end">✦</view>
   </view>
 </view>
 
