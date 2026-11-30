@@ -28,10 +28,6 @@ function countParts(item) {
 
 Page({
   data: {
-    togetherSince: '',
-    togetherDraft: '',
-    togetherDays: null,
-    togetherLabel: '',
     dates: [],
     today: '',
     kinds: KINDS,
@@ -51,42 +47,9 @@ Page({
   reload() {
     const board = store.getDateBoard()
     this.setData({
-      togetherSince: board.togetherSince,
-      togetherDays: board.togetherDays,
-      togetherLabel: board.togetherLabel,
       dates: (board.dates || []).map(countParts).filter(Boolean).sort((a, b) => String(a.sortKey).localeCompare(String(b.sortKey))),
-      today: toDateInput(Date.now()),
-      togetherDraft: board.togetherSince
+      today: toDateInput(Date.now())
     })
-  },
-
-  onTogetherInput(event) {
-    this.setData({ togetherDraft: event.detail.value, togetherSince: event.detail.value })
-  },
-
-  commitTogether() {
-    const date = normalizeDateInput(this.data.togetherDraft)
-    if (!this.data.togetherDraft || !String(this.data.togetherDraft).trim()) {
-      store.updateProfile({ togetherSince: '' })
-      this.reload()
-      return
-    }
-    if (!date) {
-      wx.showToast({ title: '请写成 2024-05-20', icon: 'none' })
-      return
-    }
-    store.updateProfile({ togetherSince: date })
-    this.reload()
-  },
-
-  onTogether(event) {
-    store.updateProfile({ togetherSince: event.detail.value })
-    this.reload()
-  },
-
-  clearTogether() {
-    store.updateProfile({ togetherSince: '' })
-    this.reload()
   },
 
   openAdd(event) {

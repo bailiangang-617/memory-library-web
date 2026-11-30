@@ -5,32 +5,6 @@
     <view class="page-sub">把各个关键日子收成一枚印记。已经多久，下一次还有几天。</view>
   </view>
 
-  <view class="plate">
-    <view class="plate-ring"></view>
-    <view class="plate-kicker">从见面那天起</view>
-    <block wx:if="{{togetherDays}}">
-      <view class="plate-num">{{togetherDays}}</view>
-      <view class="plate-unit">天</view>
-    </block>
-    <view wx:else class="plate-empty">还没记下那天</view>
-    <view class="plate-date">{{togetherSince || '填写或从日历里选'}}</view>
-  </view>
-
-  <view class="plate-edit">
-    <input
-      class="input date-input"
-      placeholder="例如 2024-05-20"
-      value="{{togetherDraft}}"
-      bindinput="onTogetherInput"
-      bindblur="commitTogether"
-      bindconfirm="commitTogether"
-    />
-    <picker mode="date" value="{{togetherSince || today}}" bindchange="onTogether">
-      <view class="pick">从日历里选</view>
-    </picker>
-    <view wx:if="{{togetherSince}}" class="link" bindtap="clearTogether">先不数这一天</view>
-  </view>
-
   <view class="section-head">
     <view class="block-title">时间线</view>
     <view class="link" bindtap="openAdd" data-kind="anniversary">记下一日</view>
@@ -38,14 +12,11 @@
   <view wx:if="{{!dates.length}}" class="hint">生日、在一起的那天、只对你们有意义的日子，记下来就会落在这条线上。</view>
   <view wx:else class="rail">
     <view wx:for="{{dates}}" wx:key="id" class="node {{item.today ? 'is-today' : ''}}" data-id="{{item.id}}" bindtap="openEdit">
-      <view class="node-when">
-        <view class="node-md">{{item.mdLong}}</view>
-        <view class="node-year">{{item.year}}{{item.yearlyLabel ? ' · ' + item.yearlyLabel : ''}}</view>
-      </view>
       <view class="node-mark">
         <view class="node-dot"></view>
       </view>
       <view class="node-card">
+        <view class="node-stamp">{{item.mdLong}}{{item.year ? ' · ' + item.year : ''}}{{item.yearlyLabel ? ' · ' + item.yearlyLabel : ''}}</view>
         <view class="node-title">{{item.title}}</view>
         <view class="node-metrics">
           <view wx:if="{{item.hasSince}}" class="node-metric">

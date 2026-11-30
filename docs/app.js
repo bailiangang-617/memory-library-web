@@ -1241,6 +1241,7 @@ function render() {
   $("app")?.classList.toggle("is-book", state.tab !== "add")
   $("app")?.classList.toggle("is-remember", state.tab === "us")
   $("app")?.classList.toggle("is-memo", state.tab === "us" && state.archive === "dates")
+  document.body.classList.toggle("is-memo", state.tab === "us" && state.archive === "dates")
   document.body.classList.toggle("is-view", !canWrite())
   document.body.classList.toggle("is-tale", state.tab === "us" && (state.tale.phase === "intro" || state.tale.phase === "play"))
   document.querySelectorAll(".tab").forEach((btn) => {
@@ -2050,27 +2051,15 @@ function renderDates() {
       <p class="memo-flourish">✦</p>
       <p class="memo-lead">生日、在一起、只对你们有意义的日子，都记在这里。</p>
     </section>
-    <section class="memo-plate">
-      <i class="memo-ring" aria-hidden="true"></i>
-      <p class="memo-kicker">从见面那天起</p>
-      ${board.togetherDays ? `<p class="memo-hero">${escapeHtml(String(board.togetherDays))}</p><p class="memo-unit">天</p>` : `<p class="memo-today is-muted">还没记下那天</p>`}
-      <p class="memo-date">${escapeHtml(board.togetherSince || "填写或从日历里选")}</p>
-    </section>
-    <section class="memo-edit">
-      ${writable ? `<input id="a-since" class="input" type="date" value="${escapeHtml(board.togetherSince)}" />` : `<p class="muted">${escapeHtml(board.togetherSince || "")}</p>`}
-    </section>
     <section class="memo-section">
       <div class="memo-section-head">
         <p class="memo-kicker">时间线</p>
       </div>
-      ${dates.length ? `<div class="rail">${dates.map((item) => `
+      ${dates.length ? `<div class="rail-board"><div class="rail">${dates.map((item) => `
         <article class="node ${item.today ? "is-today" : ""} ${item.id === state.editDateId ? "is-editing" : ""}">
-          <div class="node-when">
-            <p class="node-md">${escapeHtml(item.mdLong)}</p>
-            <p class="node-year">${escapeHtml(item.year)}${item.yearly ? " · 每年" : ""}</p>
-          </div>
           <div class="node-mark"><i class="node-dot"></i></div>
           <div class="node-card">
+            <p class="node-stamp">${escapeHtml(item.mdLong)}${item.year ? " · " + escapeHtml(item.year) : ""}${item.yearly ? " · 每年" : ""}</p>
             <p class="node-title">${escapeHtml(item.title || "纪念日")}</p>
             ${memoCountHtml(item)}
             ${writable && !item.virtual ? `<div class="node-actions">
@@ -2079,7 +2068,7 @@ function renderDates() {
             </div>` : ""}
           </div>
         </article>
-      `).join("")}</div>` : `<p class="muted">生日、在一起的那天，记下来就会落在这条线上。</p>`}
+      `).join("")}</div></div>` : `<p class="muted">生日、在一起的那天，记下来就会落在这条线上。</p>`}
     </section>
     ${writable ? `
     <section class="card form memo-form">
@@ -2843,7 +2832,6 @@ async function onMainClick(event) {
   if (act.dataset.act === "save-dates") {
     if (!canWrite()) return
     const profile = archiveData()
-    const since = $("a-since")?.value || ""
     const title = ($("a-title")?.value || "").trim()
     const date = $("a-date")?.value || ""
     const yearly = !!$("a-yearly")?.checked
@@ -2866,7 +2854,7 @@ async function onMainClick(event) {
       }
     }
     try {
-      await saveArchive({ togetherSince: since, dates })
+      await saveArchive({ togetherSince: profile.togetherSince, dates })
       render()
     } catch (error) {
       alert(error.message || "没能记下这个日子")
@@ -2989,16 +2977,6 @@ async function onMainClick(event) {
 
 async function onMainChange(event) {
   const input = event.target
-  if (input.id === "a-since") {
-    if (!canWrite()) return
-    try {
-      await saveArchive({ togetherSince: input.value || "", dates: archiveData().dates })
-      render()
-    } catch (error) {
-      alert(error.message || "没能记下见面那天")
-    }
-    return
-  }
   if (input.id === "f-bgm" && input.files?.length) {
     if (!canWrite()) return alert("这本册子现在只能看，换音乐请用可写口令进去")
     const status = $("bgm-status")
