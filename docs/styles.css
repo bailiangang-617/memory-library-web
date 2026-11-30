@@ -1759,7 +1759,23 @@ body.is-tale .film-cap {
   background: var(--accent-soft);
   border-color: transparent;
 }
+.memo-tile.is-pair {
+  grid-column: 1 / -1;
+}
 .memo-tile .memo-num { font-size: 32px; }
+.memo-pair {
+  display: flex;
+  gap: 12px;
+  margin: 8px 0 4px;
+}
+.memo-col { flex: 1; min-width: 0; }
+.memo-lab {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+}
+.memo-tile.is-pair .memo-num { font-size: 28px; }
 .memo-form { margin-top: 16px; }
 @media (max-width: 520px) {
   .memo-hero { font-size: 52px; }

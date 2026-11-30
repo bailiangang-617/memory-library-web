@@ -10,10 +10,17 @@ const KINDS = [
 
 function countParts(item) {
   if (!item) return null
-  if (item.daysLeft === 0) return { ...item, num: '', word: '就是今天', today: true }
-  if (item.daysLeft > 0) return { ...item, num: String(item.daysLeft), word: '天后', today: false }
-  if (item.sinceDays) return { ...item, num: String(item.sinceDays), word: '天', today: false }
-  return { ...item, num: '', word: item.countdown || '', today: false }
+  const sinceDays = item.sinceDays > 0 ? item.sinceDays : null
+  const upcoming = item.daysLeft != null && item.daysLeft > 0
+  return {
+    ...item,
+    today: item.daysLeft === 0,
+    hasSince: sinceDays != null,
+    sinceNum: sinceDays != null ? String(sinceDays) : '',
+    hasUntil: upcoming,
+    untilNum: upcoming ? String(item.daysLeft) : '',
+    pair: sinceDays != null && (upcoming || item.daysLeft === 0)
+  }
 }
 
 Page({

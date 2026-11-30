@@ -238,18 +238,43 @@
   border-color: transparent;
 }
 
+.tile.is-pair {
+  width: calc(100% - 16rpx);
+}
+
 .tile-kicker {
   color: var(--muted);
   font-size: 22rpx;
   letter-spacing: 2rpx;
 }
 
-.tile-num {
+.tile-pair {
+  display: flex;
+  gap: 12rpx;
   margin-top: 16rpx;
+}
+
+.tile-col {
+  flex: 1;
+  min-width: 0;
+}
+
+.tile-lab {
+  color: var(--muted);
+  font-size: 20rpx;
+  letter-spacing: 4rpx;
+}
+
+.tile-num {
+  margin-top: 8rpx;
   font-size: 56rpx;
   font-weight: 500;
   line-height: 1;
   font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
+}
+
+.tile.is-pair .tile-num {
+  font-size: 44rpx;
 }
 
 .tile-unit {
@@ -260,7 +285,7 @@
 }
 
 .tile-today {
-  margin-top: 28rpx;
+  margin-top: 10rpx;
   color: var(--accent);
   font-size: 32rpx;
   font-weight: 600;

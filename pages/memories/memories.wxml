@@ -56,16 +56,25 @@
   </view>
   <view wx:if="{{!dates.length}}" class="hint">生日、在一起的那天、只对你们有意义的日子，记下来就会倒数。</view>
   <view class="grid">
-    <view wx:for="{{dates}}" wx:key="id" class="tile {{item.today ? 'is-today' : ''}}">
+    <view wx:for="{{dates}}" wx:key="id" class="tile {{item.today ? 'is-today' : ''}} {{item.pair ? 'is-pair' : ''}}">
       <view class="tile-kicker">{{item.title}}</view>
-      <block wx:if="{{item.today}}">
-        <view class="tile-today">就是今天</view>
-      </block>
-      <block wx:else>
-        <view class="tile-num">{{item.num}}</view>
-        <view class="tile-unit">{{item.word}}</view>
-      </block>
-      <view class="tile-meta">{{item.hint}}{{item.nextLabel ? ' · ' + item.nextLabel : ''}}{{item.yearlyLabel ? ' · ' + item.yearlyLabel : ''}}</view>
+      <view class="tile-pair">
+        <view wx:if="{{item.hasSince}}" class="tile-col">
+          <view class="tile-lab">已经</view>
+          <view class="tile-num">{{item.sinceNum}}</view>
+          <view class="tile-unit">天</view>
+        </view>
+        <view wx:if="{{item.today}}" class="tile-col">
+          <view class="tile-lab">下次</view>
+          <view class="tile-today">就是今天</view>
+        </view>
+        <view wx:elif="{{item.hasUntil}}" class="tile-col">
+          <view class="tile-lab">还有</view>
+          <view class="tile-num">{{item.untilNum}}</view>
+          <view class="tile-unit">天</view>
+        </view>
+      </view>
+      <view class="tile-meta">{{item.dateLabel}}{{item.nextLabel && item.nextLabel !== item.dateLabel ? ' · 下次 ' + item.nextLabel : ''}}{{item.yearlyLabel ? ' · ' + item.yearlyLabel : ''}}</view>
       <view wx:if="{{!item.virtual}}" class="tile-del" data-id="{{item.id}}" bindtap="removeDate">去掉</view>
     </view>
   </view>

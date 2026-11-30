@@ -945,6 +945,7 @@ function decorateWebDate(item) {
     hint,
     daysLeft,
     sinceDays,
+    dateLabel: start ? archiveDateLabel(start) : (item.date || ""),
     nextLabel: next ? archiveDateLabel(next) : (item.date || ""),
     virtual: item.id === "together"
   }
@@ -952,10 +953,17 @@ function decorateWebDate(item) {
 
 function memoCount(item) {
   if (!item) return null
-  if (item.daysLeft === 0) return { ...item, num: "", word: "就是今天", today: true }
-  if (item.daysLeft > 0) return { ...item, num: String(item.daysLeft), word: "天后", today: false }
-  if (item.sinceDays) return { ...item, num: String(item.sinceDays), word: "天", today: false }
-  return { ...item, num: "", word: item.countdown || "", today: false }
+  const sinceDays = item.sinceDays > 0 ? item.sinceDays : null
+  const upcoming = item.daysLeft != null && item.daysLeft > 0
+  return {
+    ...item,
+    today: item.daysLeft === 0,
+    hasSince: sinceDays != null,
+    sinceNum: sinceDays != null ? String(sinceDays) : "",
+    hasUntil: upcoming,
+    untilNum: upcoming ? String(item.daysLeft) : "",
+    pair: sinceDays != null && (upcoming || item.daysLeft === 0)
+  }
 }
 
 function webDateBoard(profile) {
@@ -2004,10 +2012,25 @@ function renderYearbook() {
   `
 }
 
-function memoCountHtml(item) {
+function memoCountHtml(item, mode) {
   if (!item) return `<p class="memo-today is-muted">还没有下次</p>`
-  if (item.today) return `<p class="memo-today">就是今天</p>`
-  return `<p class="memo-num">${escapeHtml(item.num || "")}</p><p class="memo-unit">${escapeHtml(item.word || "")}</p>`
+  if (mode === "until") {
+    if (item.today) return `<p class="memo-today">就是今天</p>`
+    if (item.hasUntil) return `<p class="memo-num">${escapeHtml(item.untilNum)}</p><p class="memo-unit">天后</p>`
+    if (item.hasSince) return `<p class="memo-num">${escapeHtml(item.sinceNum)}</p><p class="memo-unit">天</p>`
+    return `<p class="memo-today is-muted">还没有下次</p>`
+  }
+  const cols = []
+  if (item.hasSince) {
+    cols.push(`<div class="memo-col"><p class="memo-lab">已经</p><p class="memo-num">${escapeHtml(item.sinceNum)}</p><p class="memo-unit">天</p></div>`)
+  }
+  if (item.today) {
+    cols.push(`<div class="memo-col"><p class="memo-lab">下次</p><p class="memo-today">就是今天</p></div>`)
+  } else if (item.hasUntil) {
+    cols.push(`<div class="memo-col"><p class="memo-lab">还有</p><p class="memo-num">${escapeHtml(item.untilNum)}</p><p class="memo-unit">天</p></div>`)
+  }
+  if (!cols.length) return `<p class="memo-today is-muted">还没开始数</p>`
+  return `<div class="memo-pair">${cols.join("")}</div>`
 }
 
 function renderDates() {
@@ -2045,7 +2068,7 @@ function renderDates() {
         <p class="memo-banner-title">${escapeHtml((meet && meet.title) || "记下下次见面")}</p>
         <p class="muted">${escapeHtml((meet && (meet.nextLabel || meet.date)) || "这里会开始倒数")}</p>
       </div>
-      <div class="memo-banner-count">${memoCountHtml(meet)}</div>
+      <div class="memo-banner-count">${memoCountHtml(meet, "until")}</div>
       ${writable && meet && !meet.virtual ? `<button class="link quiet memo-x" data-act="remove-date" data-id="${escapeHtml(meet.id || meet.date)}" type="button">去掉</button>` : ""}
     </section>
     <section class="memo-section">
@@ -2053,10 +2076,10 @@ function renderDates() {
         <p class="memo-kicker">纪念日</p>
       </div>
       ${dates.length ? `<div class="memo-grid">${dates.map((item) => `
-        <article class="memo-tile ${item.today ? "is-today" : ""}">
+        <article class="memo-tile ${item.today ? "is-today" : ""} ${item.pair ? "is-pair" : ""}">
           <p class="muted">${escapeHtml(item.title || "纪念日")}</p>
           ${memoCountHtml(item)}
-          <p class="muted">${escapeHtml(item.hint || "")}${item.nextLabel ? " · " + escapeHtml(item.nextLabel) : ""}${item.yearly ? " · 每年" : ""}</p>
+          <p class="muted">${escapeHtml(item.dateLabel || item.date || "")}${item.nextLabel && item.dateLabel && item.nextLabel !== item.dateLabel ? " · 下次 " + escapeHtml(item.nextLabel) : ""}${item.yearly ? " · 每年" : ""}</p>
           ${writable && !item.virtual ? `<button class="link quiet" data-act="remove-date" data-id="${escapeHtml(item.id || item.date)}" type="button">去掉</button>` : ""}
         </article>
       `).join("")}</div>` : `<p class="muted">生日、在一起的那天，记下来就会倒数。</p>`}
