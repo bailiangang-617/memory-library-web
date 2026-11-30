@@ -3,18 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>我们的点滴</title>
+  <title>给紫钦</title>
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="stylesheet" href="./styles.css?v=20260910b" />
+  <link rel="stylesheet" href="./styles.css?v=20261130e" />
 </head>
 <body>
+  <div id="folio" class="folio hidden" aria-hidden="true">
+    <div class="folio-leaf left"></div>
+    <div class="folio-leaf right"></div>
+  </div>
+  <div id="backdrop" class="backdrop hidden" aria-hidden="true">
+    <img id="backdrop-img" alt="" />
+  </div>
   <div id="gate" class="gate">
     <div class="gate-card">
-      <p class="kicker">小范围预览</p>
-      <h1>我们的点滴</h1>
-      <p class="gate-desc">把聊天摘录、照片、视频和电子信收成一条故事线。开通云端后，你记下的内容其他人打开同一链接也能看。</p>
-      <input id="gate-input" class="input" type="password" placeholder="访问口令" autocomplete="off" />
-      <button id="gate-btn" class="btn primary" type="button">进入</button>
+      <p class="kicker">写给紫钦</p>
+      <div class="flourish" aria-hidden="true"><span></span></div>
+      <h1>贺紫钦</h1>
+      <p class="gate-desc">从你递来的第一张照片起，到分别时那句说不完的不舍。把我们走过的路，轻轻放在这里。</p>
+      <input id="gate-input" class="input" type="password" placeholder="只有我们知道的口令" autocomplete="off" />
+      <button id="gate-btn" class="btn primary" type="button">翻开</button>
       <p id="gate-error" class="error hidden">口令不对</p>
     </div>
   </div>
@@ -22,19 +30,28 @@
   <div id="app" class="app hidden">
     <header class="top">
       <div>
-        <h1 id="page-title">故事</h1>
-        <p id="page-sub" class="sub">记录两个人的点点滴滴</p>
+        <h1 id="page-title">贺紫钦</h1>
+        <p id="page-sub" class="sub">与你的日子</p>
       </div>
     </header>
     <main id="main"></main>
     <nav class="tabbar">
-      <button data-tab="story" class="tab on" type="button">故事</button>
-      <button data-tab="add" class="tab" type="button">记下</button>
-      <button data-tab="mine" class="tab" type="button">我们</button>
+      <button data-tab="us" class="tab" type="button">我们</button>
+      <button data-tab="dates" class="tab" type="button">纪念</button>
+      <button data-tab="toyou" class="tab" type="button">想你</button>
+      <button data-tab="add" class="tab" type="button">写下</button>
     </nav>
   </div>
-  <script src="./cloud-config.js?v=20260910b"></script>
-  <script src="./cloud.js?v=20260910b"></script>
-  <script src="./app.js?v=20260910b"></script>
+  <div id="sheet" class="sheet hidden"></div>
+  <div id="cropper" class="cropper hidden"></div>
+  <audio id="bgm" src="./bgm-zi.mp3?v=20260912k" loop preload="auto"></audio>
+  <div id="bgm-dock" class="bgm-dock hidden">
+    <button id="bgm-prev" class="bgm-skip hidden" type="button" aria-label="上一首">‹</button>
+    <button id="bgm-btn" class="bgm-btn" type="button" title="Peter Eastman · Love Theme（CC BY 3.0）" aria-label="背景音乐 Love Theme">♪</button>
+    <button id="bgm-next" class="bgm-skip hidden" type="button" aria-label="下一首">›</button>
+  </div>
+  <script src="./cloud-config.js?v=20260912k"></script>
+  <script src="./cloud.js?v=20260912k"></script>
+  <script src="./app.js?v=20261130e"></script>
 </body>
 </html>

@@ -1,30 +1,78 @@
-const ACCESS_CODE = "heziqing"
+const ACCESS = {
+  heziqing: "edit",
+  hzq: "view"
+}
 const DB_NAME = "our-moments-v1"
-const MAX_EDGE = 1280
 
 const KINDS = [
-  { type: "chat", label: "聊天" },
-  { type: "photo", label: "照片" },
-  { type: "video", label: "视频" },
+  { type: "toyou", label: "想你" },
+  { type: "photo", label: "照片集" },
+  { type: "chat", label: "聊天摘录" },
   { type: "letter", label: "电子信" },
   { type: "note", label: "一句话" }
 ]
+const ARCHIVE_ID = "e_site_archive"
+const BODY_MAX = 1500
+
+const MONTHS = ["正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"]
+const CN_NUM = ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"]
+const SEASONS = ["冬", "春", "夏", "秋"]
 
 const state = {
-  tab: "story",
+  tab: "door",
   entries: [],
-  filter: "all",
   view: null,
-  compose: "chat"
+  compose: "photo",
+  about: "us",
+  openYears: {},
+  fileId: "",
+  slide: 0,
+  dayKey: "",
+  sheetGallery: [],
+  sheetEntries: [],
+  peek: -1,
+  albumSwiped: false,
+  draftFiles: [],
+  draftUrls: [],
+  draftTitle: "",
+  draftWhen: "",
+  draftBody: "",
+  draftDateId: "",
+  archive: "",
+  foldOpen: {},
+  tale: { book: "", phase: "wall", index: 0, scenes: [] }
 }
 
 let dbPromise = null
 let memoryOnly = false
 const memoryDb = { entries: [] }
 const urlCache = new Map()
+let crop = null
+let taleWait = 0
 
 function $(id) {
   return document.getElementById(id)
+}
+
+function canWrite() {
+  return sessionStorage.getItem("om_role") !== "view"
+}
+
+function rememberGate(code) {
+  const role = ACCESS[code]
+  sessionStorage.setItem("om_ok", code)
+  sessionStorage.setItem("om_key", code)
+  sessionStorage.setItem("om_role", role)
+}
+
+function gateOpen() {
+  const code = sessionStorage.getItem("om_ok")
+  if (code === "heziqing" || code === "hzq") return true
+  if (code === "1") {
+    rememberGate("heziqing")
+    return true
+  }
+  return false
 }
 
 function uid(prefix) {
@@ -32,6 +80,10 @@ function uid(prefix) {
 }
 
 function kindLabel(type) {
+  if (type === "video") return "照片集"
+  if (type === "chat") return "聊天"
+  if (type === "note") return "一句话"
+  if (type === "toyou") return "想你"
   return (KINDS.find((item) => item.type === type) || {}).label || type
 }
 
@@ -71,9 +123,11 @@ function getAll() {
 }
 
 async function persistEntry(entry) {
-  if (Cloud.on()) return Cloud.save(entry)
-  await putEntry(entry)
-  return entry
+  if (!canWrite()) throw new Error("这本册子只能看")
+  const packed = withWho(entry)
+  if (Cloud.on()) return fromStored(await Cloud.save(packed))
+  await putEntry(packed)
+  return fromStored(packed)
 }
 
 function putEntry(entry) {
@@ -111,23 +165,943 @@ function deleteEntry(id) {
 async function loadAll() {
   if (window.Cloud && Cloud.on()) {
     await Cloud.ready()
-    state.entries = (await Cloud.list()).sort((a, b) => (b.happenedAt || 0) - (a.happenedAt || 0))
+    state.entries = (await Cloud.list()).map(fromStored).sort((a, b) => (b.happenedAt || 0) - (a.happenedAt || 0))
     return
   }
   const entries = await getAll()
-  state.entries = entries.sort((a, b) => (b.happenedAt || 0) - (a.happenedAt || 0))
+  state.entries = entries.map(fromStored).sort((a, b) => (b.happenedAt || 0) - (a.happenedAt || 0))
 }
 
 function fileUrl(file) {
   if (!file) return ""
   if (file.url) return file.url
+  if (file.fileID) {
+    const path = String(file.fileID).replace(/^cloud:\/\/[^/]+\//, "")
+    if (path && path !== file.fileID) {
+      return `https://7a69-ziqinghuiyilu-d0gzmlqwm75797fd9-1485207164.tcb.qcloud.la/${path}`
+    }
+  }
   if (!file.blob) return ""
   if (!urlCache.has(file.id)) urlCache.set(file.id, URL.createObjectURL(file.blob))
   return urlCache.get(file.id)
 }
 
-function shareHint() {
-  return Cloud.on() ? "已开通云端，其他人打开同一网站也能看到你记下的内容。" : "现在还是仅本机。开通云端后，上传的内容才能给别人看。"
+function inferWho(entry) {
+  if (entry.who) return entry.who
+  if (entry.type === "chat" || entry.type === "letter" || entry.type === "note" || entry.type === "toyou") return "words"
+  return "us"
+}
+
+function stripTovouMeta(text) {
+  return String(text || "")
+    .replace(/\n*<!--toyou-->/g, "")
+    .replace(/\n*<!--date:[a-zA-Z0-9_-]+-->/g, "")
+    .replace(/\n*<!--undated-->/g, "")
+    .trim()
+}
+
+function packTovouBody(text, dateId, dated) {
+  const bits = [stripTovouMeta(text), "", "<!--toyou-->"]
+  if (dateId) bits.push(`<!--date:${dateId}-->`)
+  if (!dated) bits.push("<!--undated-->")
+  return bits.join("\n")
+}
+
+function isTovou(entry) {
+  return entry.type === "toyou" || String(entry.body || "").includes("<!--toyou-->")
+}
+
+function withWho(entry) {
+  const who = inferWho(entry)
+  let body = String(entry.body || "").replace(/\n\n<!--who:\w+-->$/, "")
+  if (entry.type === "toyou") {
+    body = packTovouBody(body, entry.dateId, entry.dated !== false)
+  }
+  return { ...entry, who, body: `${body}\n\n<!--who:${who}-->` }
+}
+
+function fromStored(entry) {
+  const raw = String(entry.body || "")
+  const match = raw.match(/\n\n<!--who:(\w+)-->$/)
+  let body = raw.replace(/\n\n<!--who:\w+-->$/, "")
+  const miss = entry.type === "toyou" || body.includes("<!--toyou-->")
+  const dateId = (body.match(/<!--date:([a-zA-Z0-9_-]+)-->/) || [])[1] || ""
+  const dated = miss ? !body.includes("<!--undated-->") : entry.dated !== false
+  if (miss) body = stripTovouMeta(body)
+  return {
+    ...entry,
+    type: miss ? "toyou" : entry.type,
+    body,
+    dateId: miss ? dateId : (entry.dateId || ""),
+    dated,
+    who: match ? match[1] : inferWho(entry)
+  }
+}
+
+function cnYear(year) {
+  return String(year).split("").map((d) => CN_NUM[Number(d)] || d).join("")
+}
+
+function formatDay(ts) {
+  const d = new Date(ts || Date.now())
+  return `${MONTHS[d.getMonth()]}${d.getDate()}日`
+}
+
+function seasonOf(ts) {
+  const month = new Date(ts || Date.now()).getMonth()
+  if (month === 11 || month < 2) return 0
+  if (month < 5) return 1
+  if (month < 8) return 2
+  return 3
+}
+
+function seasonLabel(ts) {
+  const d = new Date(ts || Date.now())
+  return `${cnYear(d.getFullYear())}  ·  ${SEASONS[seasonOf(ts)]}`
+}
+
+function seasonKey(ts) {
+  const d = new Date(ts || Date.now())
+  return `${d.getFullYear()}-${seasonOf(ts)}`
+}
+
+function groupedEntries(list) {
+  const groups = []
+  for (const entry of list) {
+    const key = seasonKey(entry.happenedAt)
+    const last = groups[groups.length - 1]
+    if (!last || last.key !== key) {
+      groups.push({ key, label: seasonLabel(entry.happenedAt), items: [entry] })
+    } else {
+      last.items.push(entry)
+    }
+  }
+  return groups
+}
+
+function isArchive(entry) {
+  return entry.id === ARCHIVE_ID || String(entry.body || "").includes("<!--archive-->")
+}
+
+function isBackdrop(entry) {
+  return entry.id === "e_site_backdrop" || String(entry.body || "").includes("<!--backdrop-->")
+}
+
+const BGM_DEFAULT_ID = "default"
+const BGM_MAX_TRACKS = 8
+const BGM_MAX_BYTES = 12 * 1024 * 1024
+
+function isBgm(entry) {
+  return entry.id === "e_site_bgm" || String(entry.body || "").includes("<!--bgm-->")
+}
+
+function bgmEntry() {
+  return state.entries.find(isBgm)
+}
+
+function defaultBgmUrl() {
+  return "./bgm-zi.mp3?v=20260912k"
+}
+
+function bgmActiveFromEntry(entry) {
+  const match = String(entry?.body || "").match(/<!--bgm-active:([a-zA-Z0-9_-]+)-->/)
+  return match ? match[1] : ""
+}
+
+function bgmBody(activeId) {
+  if (!activeId) return "<!--bgm-->"
+  return `<!--bgm-->\n<!--bgm-active:${activeId}-->`
+}
+
+function bgmFiles(entry) {
+  return (entry?.files || []).filter((item) => {
+    const mime = String(item.mime || "")
+    const name = String(item.name || "")
+    return mime.startsWith("audio/") || /\.(mp3|m4a|aac)$/i.test(name)
+  })
+}
+
+function keepBgmFile(file) {
+  const next = {
+    id: file.id,
+    name: file.name,
+    mime: file.mime || "audio/mpeg",
+    url: file.url || "",
+    fileID: file.fileID || ""
+  }
+  if (!next.url && file.blob) next.blob = file.blob
+  return next
+}
+
+function bgmTracks() {
+  const custom = bgmFiles(bgmEntry()).map((file) => ({
+    id: file.id,
+    name: file.name || "你的音乐",
+    url: fileUrl(file),
+    custom: true
+  })).filter((item) => item.url)
+  return [{
+    id: BGM_DEFAULT_ID,
+    name: "Love Theme",
+    url: defaultBgmUrl(),
+    custom: false
+  }].concat(custom)
+}
+
+function bgmActiveId() {
+  const tracks = bgmTracks()
+  const ids = new Set(tracks.map((item) => item.id))
+  const session = sessionStorage.getItem("om_bgm_track")
+  if (session && ids.has(session)) return session
+  const stored = bgmActiveFromEntry(bgmEntry())
+  if (stored && ids.has(stored)) return stored
+  if (tracks.length > 1) return tracks[1].id
+  return BGM_DEFAULT_ID
+}
+
+function bgmCurrent() {
+  const tracks = bgmTracks()
+  return tracks.find((item) => item.id === bgmActiveId()) || tracks[0]
+}
+
+function bgmUrl() {
+  return bgmCurrent().url
+}
+
+function rememberBgmTrack(id) {
+  sessionStorage.setItem("om_bgm_track", id)
+}
+
+function updateBgmDock() {
+  const many = bgmTracks().length > 1
+  $("bgm-prev")?.classList.toggle("hidden", !many)
+  $("bgm-next")?.classList.toggle("hidden", !many)
+}
+
+function applyBgm() {
+  const audio = $("bgm")
+  const btn = $("bgm-btn")
+  if (!audio) return
+  const track = bgmCurrent()
+  const next = track.url
+  if (btn) {
+    btn.title = track.custom ? `${track.name}（你放上来的）` : "Peter Eastman · Love Theme（CC BY 3.0）"
+    btn.setAttribute("aria-label", `背景音乐 ${track.name}`)
+  }
+  updateBgmDock()
+  if (audio.dataset.src === next) return
+  const keepOn = sessionStorage.getItem("om_bgm") !== "off" && !audio.paused
+  audio.src = next
+  audio.dataset.src = next
+  audio.volume = 0.32
+  if (keepOn) audio.play().catch(() => {})
+}
+
+function backdropEntry() {
+  return state.entries.find(isBackdrop)
+}
+
+function backdropUrl() {
+  const entry = backdropEntry()
+  const file = (entry?.files || []).find((item) => item.mime && item.mime.startsWith("image/"))
+  return fileUrl(file)
+}
+
+function applyBackdrop() {
+  const url = backdropUrl()
+  const layer = $("backdrop")
+  const img = $("backdrop-img")
+  document.body.classList.toggle("has-backdrop", !!url)
+  if (layer) layer.classList.toggle("hidden", !url)
+  if (img) img.src = url || ""
+}
+
+function backdropFrame() {
+  const width = Math.max(window.innerWidth || 360, 280)
+  const height = Math.min(window.innerHeight * 0.58, 560)
+  return { width, height, ratio: width / Math.max(height, 1) }
+}
+
+function cropOpen() {
+  return !!(crop && !$("cropper")?.classList.contains("hidden"))
+}
+
+async function fileToObjectUrl(file) {
+  if (file.blob) return { url: URL.createObjectURL(file.blob), revoke: true, name: file.name, mime: file.mime || "image/jpeg" }
+  const remote = fileUrl(file)
+  if (!remote) throw new Error("这张照片打不开")
+  try {
+    const res = await fetch(remote)
+    if (!res.ok) throw new Error("读不到这张照片")
+    const blob = await res.blob()
+    return { url: URL.createObjectURL(blob), revoke: true, name: file.name, mime: file.mime || blob.type || "image/jpeg" }
+  } catch (error) {
+    return { url: remote, revoke: false, name: file.name, mime: file.mime || "image/jpeg" }
+  }
+}
+
+async function openBackdropCrop(file) {
+  const image = file && file.mime && file.mime.startsWith("image/") ? file : null
+  if (!image) return alert("请先选一张照片")
+  const source = await fileToObjectUrl(image)
+  const layer = $("cropper")
+  if (!layer) return
+  closeCropper()
+  const frame = backdropFrame()
+  crop = {
+    url: source.url,
+    revoke: source.revoke,
+    name: source.name || "backdrop.jpg",
+    mime: source.mime,
+    nw: 0,
+    nh: 0,
+    dw: 0,
+    dh: 0,
+    ox: 0,
+    oy: 0,
+    winX: 0,
+    winY: 0,
+    winW: 0,
+    winH: 0,
+    zoom: 1,
+    ratio: frame.ratio,
+    drag: null,
+    pinch: null
+  }
+  document.body.classList.add("has-cropper")
+  layer.classList.remove("hidden")
+  layer.innerHTML = `
+    <div class="cropper-card">
+      <p class="kicker">裁进封面</p>
+      <h2>选能看见的这一条</h2>
+      <p class="crop-size" id="crop-size"></p>
+      <p class="muted">封面背景只会留下屏幕上方一条横幅。亮着的金框就是现在这台设备上实际能看见的范围，框外会被裁掉。可拖动金框，也可把框收小，再对准想留下的地方。</p>
+      <div class="crop-board" id="crop-board">
+        <img id="crop-full" alt="" />
+        <div class="crop-frame" id="crop-frame"></div>
+      </div>
+      <label class="crop-zoom">
+        <span>框里看得更近</span>
+        <input id="crop-zoom" type="range" min="1" max="2.6" step="0.01" value="1" />
+      </label>
+      <div class="crop-live">
+        <span>封面上会是这样</span>
+        <div class="crop-live-bar" id="crop-live"><img id="crop-live-img" alt="" /></div>
+      </div>
+      <div class="row-btns">
+        <button class="btn plain" data-act="crop-cancel" type="button">取消</button>
+        <button class="btn primary" data-act="crop-ok" type="button">用这一条</button>
+      </div>
+    </div>
+  `
+  const img = $("crop-full")
+  const live = $("crop-live-img")
+  img.onload = () => {
+    crop.nw = img.naturalWidth
+    crop.nh = img.naturalHeight
+    layoutCrop(true)
+  }
+  img.onerror = () => alert("这张照片打不开")
+  img.src = crop.url
+  if (live) live.src = crop.url
+}
+
+function closeCropper() {
+  const layer = $("cropper")
+  if (crop?.revoke && crop.url) URL.revokeObjectURL(crop.url)
+  crop = null
+  document.body.classList.remove("has-cropper")
+  if (layer) {
+    layer.classList.add("hidden")
+    layer.innerHTML = ""
+  }
+}
+
+function clampCrop() {
+  if (!crop) return
+  crop.winX = Math.min(Math.max(0, crop.winX), Math.max(0, crop.dw - crop.winW))
+  crop.winY = Math.min(Math.max(0, crop.winY), Math.max(0, crop.dh - crop.winH))
+}
+
+function layoutCrop(reset) {
+  if (!crop || !crop.nw) return
+  const board = $("crop-board")
+  const img = $("crop-full")
+  const frame = $("crop-frame")
+  const size = $("crop-size")
+  if (!board || !img || !frame) return
+  crop.ratio = backdropFrame().ratio
+  const fit = Math.min(board.clientWidth / crop.nw, board.clientHeight / crop.nh)
+  crop.dw = crop.nw * fit
+  crop.dh = crop.nh * fit
+  crop.ox = (board.clientWidth - crop.dw) / 2
+  crop.oy = (board.clientHeight - crop.dh) / 2
+  const maxW = crop.dw / crop.dh >= crop.ratio ? crop.dh * crop.ratio : crop.dw
+  const maxH = maxW / crop.ratio
+  crop.winW = maxW / crop.zoom
+  crop.winH = maxH / crop.zoom
+  if (reset) {
+    crop.winX = (crop.dw - crop.winW) / 2
+    crop.winY = Math.max(0, (crop.dh - crop.winH) * 0.28)
+  }
+  clampCrop()
+  img.style.width = `${crop.dw}px`
+  img.style.height = `${crop.dh}px`
+  img.style.left = `${crop.ox}px`
+  img.style.top = `${crop.oy}px`
+  frame.style.width = `${crop.winW}px`
+  frame.style.height = `${crop.winH}px`
+  frame.style.left = `${crop.ox + crop.winX}px`
+  frame.style.top = `${crop.oy + crop.winY}px`
+  const live = backdropFrame()
+  if (size) size.textContent = `现在这台设备上，封面能看见的大约是 ${Math.round(live.width)} × ${Math.round(live.height)} 的一条横幅。`
+  layoutCropLive()
+}
+
+function layoutCropLive() {
+  const bar = $("crop-live")
+  const img = $("crop-live-img")
+  if (!crop || !bar || !img || !crop.dw) return
+  const scale = bar.clientWidth / crop.winW
+  img.style.width = `${crop.dw * scale}px`
+  img.style.height = `${crop.dh * scale}px`
+  img.style.left = `${-crop.winX * scale}px`
+  img.style.top = `${-crop.winY * scale}px`
+}
+
+function moveCropBy(dx, dy) {
+  if (!crop) return
+  crop.winX += dx
+  crop.winY += dy
+  clampCrop()
+  layoutCrop(false)
+}
+
+function setCropZoom(zoom, aroundX, aroundY) {
+  if (!crop) return
+  const next = Math.min(2.6, Math.max(1, zoom))
+  const cx = aroundX == null ? crop.winX + crop.winW / 2 : aroundX
+  const cy = aroundY == null ? crop.winY + crop.winH / 2 : aroundY
+  const px = (cx - crop.winX) / crop.winW
+  const py = (cy - crop.winY) / crop.winH
+  crop.zoom = next
+  const maxW = crop.dw / crop.dh >= crop.ratio ? crop.dh * crop.ratio : crop.dw
+  crop.winW = maxW / crop.zoom
+  crop.winH = crop.winW / crop.ratio
+  crop.winX = cx - crop.winW * px
+  crop.winY = cy - crop.winH * py
+  clampCrop()
+  layoutCrop(false)
+}
+
+async function confirmCrop() {
+  if (!crop) return
+  const img = $("crop-full")
+  if (!img || !crop.nw) throw new Error("照片还没准备好")
+  const sx = crop.winX / crop.dw * crop.nw
+  const sy = crop.winY / crop.dh * crop.nh
+  const sw = crop.winW / crop.dw * crop.nw
+  const sh = crop.winH / crop.dh * crop.nh
+  const outW = Math.min(2000, Math.max(640, Math.round(sw)))
+  const outH = Math.max(1, Math.round(outW / crop.ratio))
+  const canvas = document.createElement("canvas")
+  canvas.width = outW
+  canvas.height = outH
+  const ctx = canvas.getContext("2d")
+  try {
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH)
+  } catch (error) {
+    throw new Error("这张云端照片没法在这里裁，请到写下里重新选一次文件。")
+  }
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92))
+  if (!blob) throw new Error("裁剪失败")
+  await saveBackdrop([{
+    id: uid("f"),
+    name: "backdrop.jpg",
+    mime: "image/jpeg",
+    blob
+  }])
+  closeCropper()
+  render()
+}
+
+async function saveBackdrop(files) {
+  const image = (files || []).find((item) => item.mime && item.mime.startsWith("image/"))
+  if (!image) return alert("请先选一张照片")
+  const prev = backdropEntry()
+  await persistEntry({
+    id: prev?.id || "e_site_backdrop",
+    objectId: prev?.objectId,
+    type: "note",
+    title: "册子背景",
+    body: "<!--backdrop-->",
+    who: "words",
+    happenedAt: Date.now(),
+    createdAt: prev?.createdAt || Date.now(),
+    files: [image]
+  })
+  await loadAll()
+  applyBackdrop()
+}
+
+async function clearBackdrop() {
+  const prev = backdropEntry()
+  if (!prev) return
+  if (Cloud.on()) await Cloud.remove(prev)
+  else await deleteEntry(prev.id)
+  await loadAll()
+  applyBackdrop()
+}
+
+function isOwnMp3(file) {
+  const mime = String(file.mime || file.type || "").toLowerCase()
+  const name = String(file.name || "")
+  return mime === "audio/mpeg" || mime === "audio/mp3" || mime === "audio/x-mpeg" || mime.startsWith("audio/") || mime === "application/octet-stream" || /\.(mp3|m4a|aac)$/i.test(name)
+}
+
+async function persistBgmEntry({ files, activeId }) {
+  const prev = bgmEntry()
+  await persistEntry({
+    id: prev?.id || "e_site_bgm",
+    objectId: prev?.objectId,
+    type: "note",
+    title: "册子背景音乐",
+    body: bgmBody(activeId),
+    who: "words",
+    happenedAt: prev?.happenedAt || Date.now(),
+    createdAt: prev?.createdAt || Date.now(),
+    files
+  })
+  rememberBgmTrack(activeId)
+  await loadAll()
+  applyBgm()
+  startBgm()
+}
+
+async function saveBgm(incoming) {
+  const added = (incoming || []).filter(isOwnMp3)
+  if (!added.length) return alert("请放入你自己的 MP3")
+  for (const audio of added) {
+    const blob = audio.blob || audio
+    if (blob.size > BGM_MAX_BYTES) return alert(`${audio.name || "这首"}请小于 12MB`)
+  }
+  const prev = bgmEntry()
+  const existing = bgmFiles(prev).map(keepBgmFile)
+  const have = new Set(existing.map((file) => String(file.name || "").toLowerCase()))
+  const fresh = []
+  for (const audio of added) {
+    const name = String(audio.name || "bgm.mp3")
+    if (have.has(name.toLowerCase())) continue
+    have.add(name.toLowerCase())
+    fresh.push({
+      id: audio.id || uid("f"),
+      name,
+      mime: audio.mime || "audio/mpeg",
+      blob: audio.blob || audio
+    })
+  }
+  if (!fresh.length) return alert("这些歌已经在列表里了")
+  if (existing.length + fresh.length > BGM_MAX_TRACKS) {
+    return alert(`最多放 ${BGM_MAX_TRACKS} 首`)
+  }
+  await persistBgmEntry({
+    files: existing.concat(fresh),
+    activeId: fresh[0].id
+  })
+}
+
+async function selectBgm(id) {
+  rememberBgmTrack(id)
+  applyBgm()
+  startBgm()
+  if (!canWrite()) return
+  const prev = bgmEntry()
+  if (!prev) return
+  if (bgmActiveFromEntry(prev) === id) return
+  await persistBgmEntry({
+    files: bgmFiles(prev).map(keepBgmFile),
+    activeId: id
+  })
+}
+
+function paintBgmList() {
+  const list = document.querySelector(".bgm-list")
+  if (!list) return
+  const active = bgmActiveId()
+  list.querySelectorAll("li").forEach((li) => {
+    const pick = li.querySelector("[data-act='play-bgm']")
+    const on = pick?.dataset.id === active
+    li.classList.toggle("on", on)
+    const now = li.querySelector(".bgm-now")
+    if (on && pick && !now) pick.insertAdjacentHTML("afterend", `<span class="bgm-now">正在听</span>`)
+    if (!on && now) now.remove()
+  })
+}
+
+function skipBgm(dir) {
+  const tracks = bgmTracks()
+  if (tracks.length < 2) return
+  const index = tracks.findIndex((item) => item.id === bgmActiveId())
+  const next = tracks[(index + dir + tracks.length) % tracks.length]
+  rememberBgmTrack(next.id)
+  applyBgm()
+  paintBgmList()
+  if (sessionStorage.getItem("om_bgm") === "off") return
+  sessionStorage.setItem("om_bgm", "on")
+  const audio = $("bgm")
+  const btn = $("bgm-btn")
+  if (!audio || !btn) return
+  audio.play().catch(() => {})
+  btn.classList.remove("off")
+}
+
+async function removeBgmTrack(id) {
+  const prev = bgmEntry()
+  if (!prev) return
+  const files = bgmFiles(prev).filter((file) => file.id !== id).map(keepBgmFile)
+  if (!files.length) {
+    await clearBgm()
+    return
+  }
+  const removed = bgmFiles(prev).find((file) => file.id === id)
+  if (removed) urlCache.delete(removed.id)
+  let active = bgmActiveId()
+  if (active === id) active = files[0].id
+  await persistBgmEntry({ files, activeId: active })
+}
+
+async function clearBgm() {
+  const prev = bgmEntry()
+  if (!prev) return
+  bgmFiles(prev).forEach((file) => urlCache.delete(file.id))
+  if (Cloud.on()) await Cloud.remove(prev)
+  else await deleteEntry(prev.id)
+  rememberBgmTrack(BGM_DEFAULT_ID)
+  await loadAll()
+  applyBgm()
+  startBgm()
+}
+
+function bookEntries() {
+  return state.entries.filter((item) => !isBackdrop(item) && !isBgm(item) && !isArchive(item) && !isTrial(item) && !isTovou(item))
+}
+
+function toyousEntries() {
+  return state.entries
+    .filter(isTovou)
+    .sort((a, b) => {
+      if (a.dated === false && b.dated !== false) return -1
+      if (a.dated !== false && b.dated === false) return 1
+      return (b.happenedAt || 0) - (a.happenedAt || 0)
+    })
+}
+
+function quietDates() {
+  const profile = archiveData()
+  const rows = (profile.dates || []).slice()
+  const since = profile.togetherSince
+  if (since && !rows.some((item) => item.yearly && String(item.date || "").slice(5) === since.slice(5))) {
+    rows.push({ id: "together", title: "在一起纪念日", date: since, yearly: true })
+  }
+  return rows
+}
+
+function quietTitle(id) {
+  const item = quietDates().find((row) => row.id === id)
+  return item ? item.title : ""
+}
+
+function archivePad(num) {
+  return num < 10 ? `0${num}` : `${num}`
+}
+
+function archiveDateLabel(value) {
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return ""
+  return `${date.getFullYear()}-${archivePad(date.getMonth() + 1)}-${archivePad(date.getDate())}`
+}
+
+function archiveParse(value) {
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(value || "").trim())
+  if (!match) return null
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+}
+
+function archiveData() {
+  const entry = state.entries.find(isArchive)
+  if (!entry) return { togetherSince: "", dates: [] }
+  try {
+    const json = String(entry.body || "").replace("<!--archive-->", "").trim()
+    const data = JSON.parse(json)
+    return {
+      togetherSince: data.togetherSince || "",
+      dates: Array.isArray(data.dates) ? data.dates : []
+    }
+  } catch (error) {
+    return { togetherSince: "", dates: [] }
+  }
+}
+
+async function saveArchive(data) {
+  await persistEntry({
+    id: ARCHIVE_ID,
+    type: "note",
+    title: "关系档案",
+    body: `<!--archive-->\n${JSON.stringify({
+      togetherSince: data.togetherSince || "",
+      dates: data.dates || []
+    })}`,
+    happenedAt: Date.now(),
+    createdAt: Date.now(),
+    files: []
+  })
+  await loadAll()
+}
+
+function daysTogetherSince(since) {
+  const start = archiveParse(since)
+  if (!start) return null
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const diff = Math.floor((today.getTime() - start.getTime()) / 86400000)
+  if (diff < 0) return 0
+  return diff + 1
+}
+
+function nextQuietDate(profile) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const rows = (profile.dates || []).slice()
+  if (profile.togetherSince && !rows.some((item) => item.yearly && String(item.date || "").slice(5) === String(profile.togetherSince).slice(5))) {
+    rows.push({ title: "在一起纪念日", date: profile.togetherSince, yearly: true })
+  }
+  const upcoming = rows.map((item) => {
+    const start = archiveParse(item.date)
+    if (!start) return null
+    let next = item.yearly
+      ? new Date(today.getFullYear(), start.getMonth(), start.getDate())
+      : start
+    if (item.yearly && next.getTime() < today.getTime()) {
+      next = new Date(today.getFullYear() + 1, start.getMonth(), start.getDate())
+    }
+    if (next.getTime() < today.getTime()) return null
+    const days = Math.round((next.getTime() - today.getTime()) / 86400000)
+    return {
+      ...item,
+      dateLabel: archiveDateLabel(next),
+      days,
+      countdown: days === 0 ? "就是今天" : `还有 ${days} 天`
+    }
+  }).filter(Boolean).sort((a, b) => a.days - b.days)
+  return upcoming[0] || null
+}
+
+function webElapsed(since) {
+  const n = daysTogetherSince(since)
+  if (n == null) return ""
+  return n <= 1 ? "已经 1 天" : `已经 ${n} 天`
+}
+
+function decorateWebDate(item) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const start = archiveParse(item.date)
+  const sinceDays = daysTogetherSince(item.date)
+  const kind = item.kind || (item.yearly ? "anniversary" : "custom")
+  let next = null
+  if (start) {
+    if (item.yearly) {
+      next = new Date(today.getFullYear(), start.getMonth(), start.getDate())
+      if (next.getTime() < today.getTime()) next = new Date(today.getFullYear() + 1, start.getMonth(), start.getDate())
+    } else if (start.getTime() >= today.getTime()) {
+      next = start
+    }
+  }
+  const daysLeft = next ? Math.round((next.getTime() - today.getTime()) / 86400000) : null
+  const upcoming = daysLeft != null && daysLeft >= 0
+  let countdown = ""
+  let hint = ""
+  if (kind === "meet") {
+    if (upcoming) {
+      countdown = daysLeft === 0 ? "就是今天" : `还有 ${daysLeft} 天`
+      hint = "距见面"
+    } else if (sinceDays) {
+      countdown = webElapsed(item.date)
+      hint = "从见面那天起"
+    }
+  } else if (item.yearly && upcoming) {
+    countdown = daysLeft === 0 ? "就是今天" : `还有 ${daysLeft} 天`
+    hint = sinceDays ? webElapsed(item.date) : "每年这一天"
+  } else if (upcoming) {
+    countdown = daysLeft === 0 ? "就是今天" : `还有 ${daysLeft} 天`
+  } else if (sinceDays) {
+    countdown = webElapsed(item.date)
+    hint = "从那天起"
+  }
+  return {
+    ...item,
+    kind,
+    countdown,
+    hint,
+    nextLabel: next ? archiveDateLabel(next) : (item.date || ""),
+    virtual: item.id === "together"
+  }
+}
+
+function webDateBoard(profile) {
+  const rows = quietDates().map(decorateWebDate)
+  const meets = rows.filter((item) => item.kind === "meet")
+  const nextMeet = meets.find((item) => item.countdown === "就是今天" || (item.countdown && item.countdown.startsWith("还有"))) || meets[0] || null
+  return {
+    togetherSince: profile.togetherSince || "",
+    togetherDays: daysTogetherSince(profile.togetherSince),
+    togetherLabel: webElapsed(profile.togetherSince),
+    nextMeet,
+    dates: rows.filter((item) => item.kind !== "meet")
+  }
+}
+
+function yearbookOf(year) {
+  const target = Number(year) || new Date().getFullYear()
+  const list = bookEntries()
+    .filter((entry) => new Date(entry.happenedAt || Date.now()).getFullYear() === target)
+    .sort((a, b) => (a.happenedAt || 0) - (b.happenedAt || 0))
+  const months = []
+  const index = {}
+  for (const entry of list) {
+    const date = new Date(entry.happenedAt || Date.now())
+    const key = `${date.getFullYear()}-${archivePad(date.getMonth() + 1)}`
+    if (!index[key]) {
+      index[key] = {
+        key,
+        label: `${date.getFullYear()}年${date.getMonth() + 1}月`,
+        stories: []
+      }
+      months.push(index[key])
+    }
+    index[key].stories.push(entry)
+  }
+  const cover = list.map((entry) => mediaFiles(entry)[0]).find(Boolean)
+  const letters = list.filter((entry) => entry.type === "letter")
+  const chats = list.filter((entry) => entry.type === "chat")
+  const notes = list.filter((entry) => entry.type === "note")
+  const photos = list.filter((entry) => entry.type === "photo" || entry.type === "video")
+  return {
+    year: target,
+    yearLabel: `${target}年`,
+    coverUrl: cover ? fileUrl(cover) : "",
+    months,
+    letters,
+    chats,
+    notes,
+    stats: {
+      photoCount: photos.length,
+      chatCount: chats.length,
+      letterCount: letters.length,
+      noteCount: notes.length,
+      monthCount: months.length
+    }
+  }
+}
+
+function yearbookYears() {
+  const years = {}
+  bookEntries().forEach((entry) => {
+    years[new Date(entry.happenedAt || Date.now()).getFullYear()] = true
+  })
+  const list = Object.keys(years).map(Number).sort((a, b) => b - a)
+  return list.length ? list : [new Date().getFullYear()]
+}
+
+function mediaFiles(entry) {
+  return (entry.files || []).filter((file) => file.mime.startsWith("image/") || file.mime.startsWith("video/"))
+}
+
+function entryYear(entry) {
+  return new Date(entry.happenedAt || Date.now()).getFullYear()
+}
+
+function dayKey(ts) {
+  const d = new Date(ts || Date.now())
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+}
+
+function latestBookYear() {
+  const first = usYearGroups(bookEntries())[0]
+  return first && first.year
+}
+
+function isYearOpen(year) {
+  if (Object.prototype.hasOwnProperty.call(state.openYears, year)) return !!state.openYears[year]
+  return year === latestBookYear()
+}
+
+function groupByYear(cards) {
+  const years = []
+  for (const card of cards) {
+    const last = years[years.length - 1]
+    if (!last || last.year !== card.year) years.push({ year: card.year, items: [card] })
+    else last.items.push(card)
+  }
+  return years
+}
+
+function usYearGroups(list) {
+  const days = list.map((entry) => ({
+    key: entry.id,
+    at: entry.createdAt || entry.happenedAt,
+    entries: [entry]
+  }))
+  const years = []
+  for (const day of days) {
+    const year = new Date(day.at).getFullYear()
+    let block = years[years.length - 1]
+    if (!block || block.year !== year) {
+      block = { year, seasons: [] }
+      years.push(block)
+    }
+    const key = seasonKey(day.at)
+    let season = block.seasons[block.seasons.length - 1]
+    if (!season || season.key !== key) {
+      season = { key, label: seasonLabel(day.at), days: [] }
+      block.seasons.push(season)
+    }
+    season.days.push(day)
+  }
+  return years
+}
+
+function dayMedia(day) {
+  return day.entries.flatMap((entry) => mediaFiles(entry).map((file) => ({ entry, file })))
+}
+
+function prettyTitle(entry) {
+  if (entry.title && entry.title !== kindLabel(entry.type)) return entry.title
+  const line = String(entry.body || "").split("\n").find((item) => item.trim())
+  return line || ""
+}
+
+function bindLookSwipe(onStep) {
+  const stage = $("look-stage")
+  if (!stage) return
+  let startX = 0
+  stage.addEventListener("touchstart", (event) => {
+    startX = event.changedTouches[0].clientX
+  }, { passive: true })
+  stage.addEventListener("touchend", (event) => {
+    const dx = event.changedTouches[0].clientX - startX
+    if (dx > 50) onStep(-1)
+    if (dx < -50) onStep(1)
+  })
+}
+
+function coverPhoto() {
+  const list = bookEntries()
+  for (const entry of list) {
+    const photo = (entry.files || []).find((file) => file.mime.startsWith("image/"))
+    if (photo) return photo
+  }
+  return null
 }
 
 function escapeHtml(text) {
@@ -138,10 +1112,33 @@ function escapeHtml(text) {
     .replace(/"/g, "&quot;")
 }
 
-function formatDay(ts) {
-  const d = new Date(ts || Date.now())
-  const p = (n) => String(n).padStart(2, "0")
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+function isLongBody(text) {
+  const value = String(text || "")
+  if (!value) return false
+  return value.length > 180 || value.split("\n").length > 6
+}
+
+function foldedTextHtml(id, text, className) {
+  const raw = String(text || "")
+  if (!raw) return ""
+  const long = isLongBody(raw)
+  const open = !!state.foldOpen[id]
+  return `<div class="fold-block">
+    <p class="${className} is-foldable${long && !open ? " is-clamp" : ""}">${escapeHtml(raw)}</p>
+    ${long ? `<button class="fold-btn" data-act="toggle-fold" data-id="${escapeHtml(id)}" type="button">${open ? "收起" : "展开"}</button>` : ""}
+  </div>`
+}
+
+function applyFoldToggle(event) {
+  const btn = event.target.closest("[data-act='toggle-fold']")
+  if (!btn) return false
+  const id = btn.dataset.id
+  state.foldOpen[id] = !state.foldOpen[id]
+  const open = !!state.foldOpen[id]
+  const block = btn.closest(".fold-block")
+  block?.querySelector(".is-foldable")?.classList.toggle("is-clamp", !open)
+  btn.textContent = open ? "收起" : "展开"
+  return true
 }
 
 function toDatetimeLocal(ts) {
@@ -150,156 +1147,1104 @@ function toDatetimeLocal(ts) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
-function compressImage(file) {
-  return new Promise((resolve) => {
-    if (!file.type.startsWith("image/")) {
-      resolve({ blob: file, width: 0, height: 0 })
-      return
-    }
-    const img = new Image()
-    const src = URL.createObjectURL(file)
-    img.onload = () => {
-      const scale = Math.min(1, MAX_EDGE / Math.max(img.width, img.height))
-      const canvas = document.createElement("canvas")
-      canvas.width = Math.round(img.width * scale)
-      canvas.height = Math.round(img.height * scale)
-      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height)
-      canvas.toBlob((blob) => {
-        URL.revokeObjectURL(src)
-        resolve({ blob: blob || file, width: canvas.width, height: canvas.height })
-      }, "image/jpeg", 0.82)
-    }
-    img.onerror = () => {
-      URL.revokeObjectURL(src)
-      resolve({ blob: file, width: 0, height: 0 })
-    }
-    img.src = src
+async function filesFromInput(list) {
+  return Array.from(list || []).map((file) => ({
+    id: uid("f"),
+    name: file.name,
+    mime: file.type || "application/octet-stream",
+    blob: file
+  }))
+}
+
+function stashForm() {
+  if ($("f-title")) state.draftTitle = $("f-title").value
+  if ($("f-when")) state.draftWhen = $("f-when").value || ""
+  if ($("f-body")) state.draftBody = $("f-body").value || ""
+}
+
+function clearDraft() {
+  (state.draftUrls || []).forEach((url) => URL.revokeObjectURL(url))
+  state.draftFiles = []
+  state.draftUrls = []
+  state.draftTitle = ""
+  state.draftWhen = ""
+  state.draftBody = ""
+  state.draftDateId = ""
+}
+
+function addDraftFiles(list) {
+  Array.from(list || []).forEach((file) => {
+    const exists = state.draftFiles.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)
+    if (exists) return
+    state.draftFiles.push(file)
+    state.draftUrls.push(URL.createObjectURL(file))
   })
 }
 
-async function filesFromInput(list) {
-  const out = []
-  for (const file of Array.from(list || [])) {
-    const packed = await compressImage(file)
-    out.push({
-      id: uid("f"),
-      name: file.name,
-      mime: file.type || "application/octet-stream",
-      blob: packed.blob
-    })
+function removeDraft(index) {
+  const url = state.draftUrls[index]
+  if (url) URL.revokeObjectURL(url)
+  state.draftFiles.splice(index, 1)
+  state.draftUrls.splice(index, 1)
+}
+
+function draftThumb(file, url) {
+  if (file.type.startsWith("image/")) return `<img src="${url}" alt="" />`
+  if (file.type.startsWith("video/")) return `<video src="${url}" muted playsinline></video>`
+  return `<span class="draft-doc">${escapeHtml(file.name)}</span>`
+}
+
+function draftPreviewHtml(emptyText) {
+  if (!state.draftFiles.length) {
+    return `<p id="f-picked" class="muted">${emptyText}</p>`
+  }
+  return `<div id="f-picked" class="draft-row">
+    ${state.draftFiles.map((file, i) => `
+      <span class="draft-item">
+        ${draftThumb(file, state.draftUrls[i])}
+        <button type="button" data-draft-remove="${i}" aria-label="去掉">×</button>
+      </span>
+    `).join("")}
+    <p class="muted">${state.draftFiles.length} 份，会收成一组</p>
+  </div>`
+}
+
+function render() {
+  if (state.tab === "add") stashForm()
+  applyBackdrop()
+  applyBgm()
+  const titles = {
+    door: ["贺紫钦", "从第一张照片起"],
+    us: ["我们", "从你递来的第一张照片起"],
+    add: ["写下", "把那天再放进来"],
+    dates: ["纪念", "见面多久，下一次还有几天"],
+    toyou: ["想你", "想对他说、还没说出口的话"],
+    year: ["这一年我们", "把走过的日子收成一册"]
+  }
+  if (state.tab === "her") state.tab = "us"
+  if (!canWrite() && state.tab === "add") state.tab = "us"
+  $("app")?.classList.toggle("is-book", state.tab !== "add")
+  $("app")?.classList.toggle("is-remember", state.tab === "us")
+  document.body.classList.toggle("is-view", !canWrite())
+  document.body.classList.toggle("is-tale", state.tab === "us" && (state.tale.phase === "intro" || state.tale.phase === "play"))
+  document.querySelectorAll(".tab").forEach((btn) => {
+    const key = btn.dataset.tab
+    let on = false
+    if (key === "add") on = state.tab === "add"
+    else if (key === "dates") on = state.tab === "us" && state.archive === "dates"
+    else if (key === "toyou") on = state.tab === "us" && state.archive === "toyou"
+    else if (key === "us") on = state.tab === "us" && state.archive !== "dates" && state.archive !== "toyou"
+    btn.classList.toggle("on", on)
+  })
+  const titleKey = state.tab === "us" && titles[state.archive] ? state.archive : state.tab
+  $("page-title").textContent = titles[titleKey][0]
+  $("page-sub").textContent = titles[titleKey][1]
+  if (state.tab === "add") renderAdd()
+  else if (state.tab === "us") renderUs()
+  else renderDoor()
+  const main = $("main")
+  if (main) {
+    const telling = state.tab === "us" && (state.tale.phase === "intro" || state.tale.phase === "play")
+    main.dataset.enter = telling ? "tale" : state.tab === "add" ? "write" : state.tab === "door" ? "door" : "book"
+  }
+}
+
+function doorHtml(who, name, line) {
+  const photo = coverPhoto()
+  return `<button class="door ${photo ? "has-film" : ""}" data-tab="${who}" type="button">
+    ${photo ? `<i class="door-film"><img src="${fileUrl(photo)}" alt="" /></i>` : ""}
+    <span class="door-copy">
+      <strong>${name}</strong>
+      <em>${line}</em>
+    </span>
+  </button>`
+}
+
+function renderDoor() {
+  $("main").innerHTML = `
+    <section class="cover">
+      <div class="cover-title">
+        <p class="cover-mark">写给贺紫钦</p>
+        <h2 class="cover-name">贺紫钦</h2>
+        <div class="flourish" aria-hidden="true"><span></span></div>
+        <p class="cover-line">花也买过，信也写过。其实很舍不得。</p>
+      </div>
+    </section>
+    <div class="doors single">
+      ${doorHtml("us", "看我们", "第一张照片，到如今")}
+    </div>
+  `
+}
+
+function yearFold(year, count, unit) {
+  const open = isYearOpen(year)
+  return `<button class="year-fold ${open ? "on" : ""}" data-year="${year}" type="button">
+    <b>${cnYear(year)}</b>
+    <span>${count}${unit}</span>
+  </button>`
+}
+
+function thumbMedia(file, count) {
+  if (!file) return `<span class="thumb-empty">字</span>`
+  const video = file.mime.startsWith("video/")
+  return `<span class="thumb ${count > 1 ? "is-set" : ""}">
+    ${video
+      ? `<video src="${fileUrl(file)}" muted playsinline preload="metadata"></video><i class="play-dot" aria-hidden="true"></i>`
+      : `<img src="${fileUrl(file)}" alt="" loading="lazy" />`}
+    ${count > 1 ? `<i class="thumb-count">${count}</i>` : ""}
+  </span>`
+}
+
+function splitRows(items, rows) {
+  const out = Array.from({ length: rows }, () => [])
+  if (!items.length) return out
+  items.forEach((item, i) => out[i % rows].push(item))
+  out.forEach((row, i) => {
+    if (!row.length) row.push(items[i % items.length])
+  })
+  return out
+}
+
+function wallHtml(items, htmlFn) {
+  if (!items.length) return ""
+  const rows = 4
+  return `<div class="wall" data-wall>
+    ${splitRows(items, rows).map((row, i) => {
+      const inner = row.map(htmlFn).join("")
+      return `<div class="track" data-track data-dir="${i % 2 ? 1 : -1}" data-speed="${20 + (i % 3) * 6}">
+        <div class="track-set">${inner}</div>
+        <div class="track-set" aria-hidden="true">${inner}</div>
+      </div>`
+    }).join("")}
+  </div>`
+}
+
+function taleDone(book) {
+  return sessionStorage.getItem(`om_tale_${book}`) === "1"
+}
+
+function markTaleDone(book) {
+  if (book) sessionStorage.setItem(`om_tale_${book}`, "1")
+}
+
+function taleExcerpt(text) {
+  const raw = String(text || "").trim()
+  if (raw.length <= 80) return raw
+  return `${raw.slice(0, 78)}…`
+}
+
+function shuffleList(list) {
+  const out = list.slice()
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const hold = out[i]
+    out[i] = out[j]
+    out[j] = hold
   }
   return out
 }
 
-function filteredEntries() {
-  if (state.filter === "all") return state.entries
-  return state.entries.filter((item) => item.type === state.filter)
+function taleScenes() {
+  const days = usYearGroups(bookEntries())
+    .flatMap((block) => block.seasons.flatMap((season) => season.days))
+    .filter((day) => dayMedia(day).length)
+  if (!days.length) return []
+  const want = Math.min(days.length, 8 + Math.floor(Math.random() * 5))
+  return shuffleList(days).slice(0, want).map((day) => {
+    const media = dayMedia(day)
+    const titled = day.entries.find((item) => prettyTitle(item)) || day.entries[0]
+    const body = day.entries.map((item) => item.body).find((item) => item && item.trim()) || ""
+    return {
+      title: prettyTitle(titled),
+      body: taleExcerpt(body),
+      file: media[Math.floor(Math.random() * media.length)].file,
+      day: day.key
+    }
+  })
 }
 
-function render() {
-  const titles = {
-    story: ["故事", Cloud.on() ? `云端共享 · ${state.entries.length} 个点滴` : `仅本机 · ${state.entries.length} 个点滴`],
-    add: ["记下", Cloud.on() ? "保存后会上传，打开这个网站的人都能看" : "先开通云端，别人才能看到你记下的内容"],
-    mine: ["我们的点滴", shareHint()]
-  }
-  if (!state.view) {
-    $("page-title").textContent = titles[state.tab][0]
-    $("page-sub").textContent = titles[state.tab][1]
-  }
-  if (state.view) return renderDetail(state.view)
-  if (state.tab === "add") return renderAdd()
-  if (state.tab === "mine") return renderMine()
-  return renderStory()
+function stopTaleTimer() {
+  window.clearTimeout(taleWait)
+  taleWait = 0
 }
 
-function renderStory() {
-  const list = filteredEntries()
-  if (!state.entries.length) {
-    $("main").innerHTML = `<div class="empty"><h2>还没有点滴</h2><p>${Cloud.on() ? "云端还是空的。记下之后，其他人刷新就能看到。" : "现在只能存在这台浏览器里。要让别人看见，请先到「我们」开通云端。"}</p><div class="row-btns" style="justify-content:center"><button class="btn primary" data-act="demo" type="button">载入示例故事</button><button class="btn plain" data-tab="add" type="button">自己记下</button></div></div>`
+function beginTale(book, replay) {
+  const scenes = taleScenes(book)
+  if (!scenes.length || prefersQuietMotion()) {
+    state.tale = { book, phase: "wall", index: 0, scenes: [] }
+    if (scenes.length) markTaleDone(book)
     return
   }
-  $("main").innerHTML = `
-    <div class="chips">
-      <button class="chip ${state.filter === "all" ? "on" : ""}" data-filter="all" type="button">全部</button>
-      ${KINDS.map((item) => `<button class="chip ${state.filter === item.type ? "on" : ""}" data-filter="${item.type}" type="button">${item.label}</button>`).join("")}
-    </div>
-    ${list.length ? list.map(cardHtml).join("") : `<div class="empty"><h2>这一类还是空的</h2><p>换一个筛选，或再记一条。</p></div>`}
+  if (!replay && taleDone(book)) {
+    state.tale = { book, phase: "wall", index: 0, scenes }
+    return
+  }
+  state.tale = { book, phase: "intro", index: 0, scenes }
+}
+
+function finishTale() {
+  stopTaleTimer()
+  const book = state.tale.book || "us"
+  markTaleDone(book)
+  state.tale = { book, phase: "wall", index: 0, scenes: state.tale.scenes || [] }
+  render()
+}
+
+function taleGo() {
+  stopTaleTimer()
+  if (!state.tale.scenes.length) return finishTale()
+  state.tale.phase = "play"
+  state.tale.index = 0
+  render()
+}
+
+function taleHold(scene) {
+  const n = String(scene?.body || "").length
+  return Math.min(6200, Math.max(3800, 3000 + n * 22))
+}
+
+function taleMediaHtml(scene) {
+  const video = scene.file && scene.file.mime.startsWith("video/")
+  const drift = state.tale.index % 2 ? "drift-b" : "drift-a"
+  if (video) return `<video class="tale-media incoming" src="${fileUrl(scene.file)}" muted playsinline autoplay></video>`
+  return `<img class="tale-media incoming ${drift}" src="${fileUrl(scene.file)}" alt="" />`
+}
+
+function looksLikeDayLabel(text) {
+  return /^[正一二三四五六七八九十冬]+月\s*\d{1,2}日$/.test(String(text || "").trim())
+}
+
+function taleWordsHtml(scene) {
+  const title = looksLikeDayLabel(scene.title) ? "" : scene.title
+  const body = String(scene.body || "").split("\n").filter((line) => !looksLikeDayLabel(line)).join("\n").trim()
+  return `
+    ${title ? `<h2>${escapeHtml(title)}</h2>` : ""}
+    ${body ? `<p>${escapeHtml(body)}</p>` : ""}
   `
 }
 
-function cardHtml(entry) {
-  const photos = (entry.files || []).filter((file) => file.mime.startsWith("image/"))
-  const videos = (entry.files || []).filter((file) => file.mime.startsWith("video/"))
-  const docs = (entry.files || []).filter((file) => !file.mime.startsWith("image/") && !file.mime.startsWith("video/"))
-  return `<button class="card story-card" data-open="${entry.id}" type="button">
-    <div class="kind">${kindLabel(entry.type)}</div>
-    <h3>${escapeHtml(entry.title || kindLabel(entry.type))}</h3>
-    <div class="when">${formatDay(entry.happenedAt)}</div>
-    ${entry.body ? `<div class="excerpt">${escapeHtml(entry.body)}</div>` : ""}
-    ${photos.length || videos.length ? `<div class="media-row">
-      ${photos.map((file) => `<img src="${fileUrl(file)}" alt="" />`).join("")}
-      ${videos.map((file) => `<video src="${fileUrl(file)}" muted></video>`).join("")}
-    </div>` : ""}
-    ${docs.map((file) => `<div class="letter-name">${escapeHtml(file.name)}</div>`).join("")}
+function paintTaleStage() {
+  $("main").innerHTML = `
+    <section class="tale tale-play">
+      <div class="tale-stage" data-act="tale-next">
+        <div class="tale-film" id="tale-film"></div>
+        <div class="tale-veil"></div>
+        <div class="tale-words" id="tale-words"></div>
+        <i class="tale-bar" id="tale-bar"></i>
+        <div class="tale-dots" id="tale-dots"></div>
+        <button class="link quiet tale-skip" data-act="skip-tale" type="button">自己翻</button>
+      </div>
+    </section>
+  `
+}
+
+function showTaleScene() {
+  const tale = state.tale
+  const scene = tale.scenes[tale.index]
+  if (!scene) return finishTale()
+  if (!$("tale-film")) paintTaleStage()
+  const film = $("tale-film")
+  const words = $("tale-words")
+  const bar = $("tale-bar")
+  const dots = $("tale-dots")
+  film.querySelectorAll(".tale-media").forEach((el) => {
+    el.classList.remove("live", "incoming")
+    el.classList.add("leaving")
+  })
+  film.insertAdjacentHTML("beforeend", taleMediaHtml(scene))
+  const incoming = film.querySelector(".tale-media.incoming")
+  window.requestAnimationFrame(() => {
+    incoming?.classList.add("live")
+    incoming?.classList.remove("incoming")
+  })
+  window.setTimeout(() => {
+    film.querySelectorAll(".tale-media.leaving").forEach((el) => el.remove())
+  }, 1200)
+  if (words) {
+    words.classList.remove("is-on")
+    words.innerHTML = taleWordsHtml(scene)
+    window.requestAnimationFrame(() => words.classList.add("is-on"))
+  }
+  if (dots) {
+    dots.innerHTML = tale.scenes.map((_, i) => `<i class="${i === tale.index ? "on" : ""}"></i>`).join("")
+  }
+  const hold = taleHold(scene)
+  if (bar) {
+    bar.classList.remove("run")
+    bar.style.setProperty("--tale-hold", `${hold}ms`)
+    void bar.offsetWidth
+    bar.classList.add("run")
+  }
+  const video = incoming && incoming.tagName === "VIDEO"
+  if (video) {
+    incoming.addEventListener("ended", () => {
+      if (state.tale.phase === "play") taleNext()
+    }, { once: true })
+    scheduleTale(7000, taleNext)
+    return
+  }
+  scheduleTale(hold, taleNext)
+}
+
+function taleNext() {
+  stopTaleTimer()
+  if (state.tale.phase !== "play") return
+  const words = $("tale-words")
+  if (words) words.classList.remove("is-on")
+  window.setTimeout(() => {
+    if (state.tale.phase !== "play") return
+    if (state.tale.index >= state.tale.scenes.length - 1) return finishTale()
+    state.tale.index += 1
+    showTaleScene()
+  }, 420)
+}
+
+function scheduleTale(ms, fn) {
+  stopTaleTimer()
+  if (prefersQuietMotion()) return fn()
+  taleWait = window.setTimeout(fn, ms)
+}
+
+function typeText(el, text, done) {
+  if (!el) return done && done()
+  el.textContent = ""
+  el.classList.add("is-typing")
+  let i = 0
+  const step = () => {
+    if (state.tale.phase !== "intro") return
+    i += 1
+    el.textContent = text.slice(0, i)
+    if (i >= text.length) {
+      el.classList.remove("is-typing")
+      return done && done()
+    }
+    window.setTimeout(step, 52)
+  }
+  step()
+}
+
+const INTRO_LETTERS = [
+  {
+    first: "其实很爱",
+    second: "从你把第一张照片递过来的那一日起，花开过，信写过，上海的风也吹过你的衣角。紫色戴在你手上，墙纸还是你。有过退票，有过沉默，分别的时候，还是说不完那句不舍。",
+    third: "你下厨的那天，日子忽然变得很轻。伴手礼你买得很开心，我却在旁边悄悄吃醋。先看这几页，再让整本册子自己往前流。"
+  },
+  {
+    first: "爱是慢慢叠起来的",
+    second: "不是一声惊雷。是你第一次把样子给我看，是花热着递到手里，是信上那一笔一画。后来你来上海，风从衣角里进来，我才知道，原来想见一个人，可以这样真。",
+    third: "紫色很衬你。墙纸也是你。把这些轻轻翻开，像又把你拥近一点。"
+  },
+  {
+    first: "我把心口留给你",
+    second: "表白那天的花还在。第一次走进你的地盘，晚上还是迷了路。后来有过退票，有过你把我按进沉默里。可我回头看，路上仍全是你。",
+    third: "分别的时候说不完不舍。先看几页我们走过的，剩下的爱，都在后面等你。"
+  },
+  {
+    first: "你一来，日子就亮了",
+    second: "手写信是一字一句的真心。表是我挑的紫色，总觉得戴在你腕上，整条街都会软下来。你在我身边的时候，连墙纸都想跟着你呼吸。",
+    third: "小九会撒娇，你会下厨。糖醋排骨还热着，我已经觉得，和你过的每一天都值得留下来。"
+  },
+  {
+    first: "想你的时候，花还在开",
+    second: "从第一束花，到官宣那张图，到你为远行准备的衣服。我看着你，像看着一场不肯结束的春天。吵过，也拉黑过，可爱情总在下一页把我领回来。",
+    third: "今晚先随机翻几页。不是全部，是又一次，把你放在心口最亮的地方。"
+  },
+  {
+    first: "原来爱情是这样的",
+    second: "给你系过鞋带，也偷偷拍过你。你买伴手礼买得很开心，我却在旁边酸着。不是小气，是舍不得你的目光分给别的东西太久。",
+    third: "请你慢慢看。这些页里，每一句都在说：贺紫钦，我很爱你。"
+  },
+  {
+    first: "千山万水，还是你",
+    second: "朋友轻轻一引，你便站到了眼前。年里见过，其后隔着山和水，话却夜夜能到。等你来上海的那一天，飞机延误了好久，我在下面等，心比风还急。",
+    third: "现在把随机抽到的几页交给你。看完，整面墙都是我们。"
+  }
+]
+
+const WALL_LINES = [
+  "从你递来的第一张照片起，花也买过，信也写过。分别的时候，还是说不完那句不舍。",
+  "紫色戴在你手上，墙纸还是你。爱情大概就是这样，把一个人慢慢过成了日子。",
+  "表白那天的花还在。后来有过退票，有过沉默，可我回头看，路上仍全是你。",
+  "你来上海的风，吹过衣角。我想见你的心，比那一阵风更急，也更软。",
+  "你下厨的那天，糖醋排骨还热着。我才懂，和你过的每一天，都值得留下来。",
+  "伴手礼你买得很开心，我却在旁边悄悄吃醋。不是小气，是舍不得你看别处太久。",
+  "手信是一字一句的真心。千山万水走过来，站在这面墙前的，还是我们。",
+  "其实很爱。不是一声惊雷，是这些页里，一次又一次把你放回心口。"
+]
+
+function pickWallLine() {
+  const last = Number(sessionStorage.getItem("om_wall_n"))
+  let i = Math.floor(Math.random() * WALL_LINES.length)
+  if (WALL_LINES.length > 1 && i === last) i = (i + 1) % WALL_LINES.length
+  sessionStorage.setItem("om_wall_n", String(i))
+  return WALL_LINES[i]
+}
+
+function pickIntroLetter() {
+  const last = Number(sessionStorage.getItem("om_intro_n"))
+  let i = Math.floor(Math.random() * INTRO_LETTERS.length)
+  if (INTRO_LETTERS.length > 1 && i === last) i = (i + 1) % INTRO_LETTERS.length
+  sessionStorage.setItem("om_intro_n", String(i))
+  return INTRO_LETTERS[i]
+}
+
+function playIntroWords() {
+  const line = $("tale-line")
+  const guide = $("tale-guide")
+  const last = $("tale-guide-b")
+  const { first, second, third } = pickIntroLetter()
+  if (prefersQuietMotion()) {
+    if (line) line.textContent = first
+    if (guide) guide.textContent = second
+    if (last) last.textContent = third
+    scheduleTale(3200, taleGo)
+    return
+  }
+  typeText(line, first, () => {
+    window.setTimeout(() => {
+      typeText(guide, second, () => {
+        window.setTimeout(() => {
+          typeText(last, third, () => scheduleTale(2000, taleGo))
+        }, 480)
+      })
+    }, 380)
+  })
+}
+
+function renderTale() {
+  const tale = state.tale
+  if (tale.phase === "intro") {
+    $("main").innerHTML = `
+      <section class="tale tale-intro">
+        <p class="cover-mark tale-fade">先看我们</p>
+        <h2 class="cover-name tale-fade late">我们</h2>
+        <div class="flourish tale-fade late" aria-hidden="true"><span></span></div>
+        <div class="tale-letter">
+          <p class="cover-line tale-type" id="tale-line"></p>
+          <p class="tale-guide tale-type" id="tale-guide"></p>
+          <p class="tale-guide tale-type soft" id="tale-guide-b"></p>
+        </div>
+      </section>
+    `
+    playIntroWords()
+    return
+  }
+  showTaleScene()
+}
+
+function capsuleHtml(day) {
+  const media = dayMedia(day)
+  const letter = media.length === 0
+  const cover = media[0]
+  return `<button class="capsule ${letter ? "is-letter" : ""}" data-day="${day.key}" type="button">
+    <span class="film">
+      ${thumbMedia(cover && cover.file, media.length)}
+      <span class="film-cap"><i>${escapeHtml(prettyTitle(day.entries[0]) || "")}</i></span>
+    </span>
   </button>`
 }
 
-function renderAdd() {
-  const type = state.compose
+function findDay(key) {
+  return usYearGroups(bookEntries())
+    .flatMap((block) => block.seasons.flatMap((season) => season.days))
+    .find((item) => item.key === key)
+}
+
+function albumWords(entries) {
+  const blocks = (entries || []).map((entry) => {
+    const title = prettyTitle(entry)
+    const body = entry.body
+    if (!title && !body) return ""
+    return `<section class="sheet-letter">
+      ${title ? `<h3>${escapeHtml(title)}</h3>` : ""}
+      ${body ? foldedTextHtml(entry.id, body, "sheet-letter-p") : ""}
+    </section>`
+  }).join("")
+  return blocks
+}
+
+function editTitleValue(entry) {
+  if (entry.title && entry.title !== kindLabel(entry.type)) return entry.title
+  return ""
+}
+
+function sheetEditHtml() {
+  const entries = state.sheetEntries || []
+  if (!entries.length) return `<p class="muted">这一页还没有可以改的字。</p>`
+  return `
+    <div class="sheet-edit">
+      <p class="muted">只改字，照片还在原来的地方。</p>
+      ${entries.map((entry, i) => `
+        <section class="sheet-letter">
+          ${entries.length > 1 ? `<p class="sheet-date">第${CN_NUM[i + 1] || (i + 1)}段</p>` : ""}
+          <input class="input" data-edit-title="${entry.id}" placeholder="${titlePlaceholder(entry.type)}" value="${escapeHtml(editTitleValue(entry))}" />
+          <textarea data-edit-body="${entry.id}" maxlength="${BODY_MAX}" placeholder="${entry.type === "letter" ? "想在信旁边写一句也可以。" : "写给这一组的话，点开会显示在右边。"}">${escapeHtml(entry.body || "")}</textarea>
+        </section>
+      `).join("")}
+      <div class="row-btns">
+        <button class="btn plain" data-act="cancel-edit" type="button">不改了</button>
+        <button class="btn primary" data-act="save-edit" type="button">改好了</button>
+      </div>
+    </div>
+  `
+}
+
+function beginSheetEdit() {
+  const words = document.querySelector(".sheet-words")
+  if (!words) return
+  $("sheet-more")?.classList.add("hidden")
+  words.innerHTML = sheetEditHtml()
+}
+
+function cancelSheetEdit() {
+  const words = document.querySelector(".sheet-words")
+  if (!words) return
+  const entries = state.sheetEntries || []
+  words.innerHTML = `${albumWords(entries)}${entries.map((entry) => fileDocs(entry.files)).join("")}`
+}
+
+async function saveSheetEdit() {
+  const entries = state.sheetEntries || []
+  if (!entries.length) return
+  const btn = document.querySelector("[data-act='save-edit']")
+  if (btn) {
+    btn.disabled = true
+    btn.textContent = "正在改…"
+  }
+  const ids = entries.map((entry) => entry.id)
+  for (const entry of entries) {
+    const titleEl = document.querySelector(`[data-edit-title="${entry.id}"]`)
+    const bodyEl = document.querySelector(`[data-edit-body="${entry.id}"]`)
+    if (!titleEl) continue
+    const title = titleEl.value.trim()
+    await persistEntry({
+      ...entry,
+      title: title || kindLabel(entry.type),
+      body: (bodyEl?.value || "").trim().slice(0, BODY_MAX),
+      happenedAt: entry.happenedAt,
+      files: entry.files || []
+    })
+  }
+  const viewId = state.view
+  await loadAll()
+  render()
+  const first = state.entries.find((item) => item.id === (viewId || ids[0]))
+  if (first) openEntrySheet(first.id)
+}
+
+function albumIndex() {
+  const n = state.sheetGallery.length
+  if (!n) return 0
+  return Math.max(0, Math.min(state.slide, n - 1))
+}
+
+function albumMedia(file, className) {
+  const url = fileUrl(file)
+  const cls = className ? ` class="${className}"` : ""
+  if (file.mime.startsWith("video/")) {
+    return `<video${cls} src="${url}" muted playsinline preload="metadata"></video>`
+  }
+  return `<img${cls} src="${url}" alt="" />`
+}
+
+function albumStageHtml() {
+  const gallery = state.sheetGallery
+  if (!gallery.length) return `<p class="muted sheet-empty">这一天，只留下了字。</p>`
+  const index = albumIndex()
+  state.slide = index
+  const tile = gallery[index]
+  return `
+    <div class="sheet-stage" id="sheet-stage">
+      <button class="sheet-pic" data-peek="${index}" type="button">
+        ${albumMedia(tile.file)}
+      </button>
+      ${gallery.length > 1 ? `
+        <button class="sheet-nav prev" data-album-step="-1" type="button">‹</button>
+        <button class="sheet-nav next" data-album-step="1" type="button">›</button>
+        <div class="sheet-dots">${gallery.map((_, i) => `<i class="${i === index ? "on" : ""}"></i>`).join("")}</div>
+      ` : ""}
+    </div>
+  `
+}
+
+function stepAlbum(step) {
+  const n = state.sheetGallery.length
+  if (n < 2) return
+  state.slide = (albumIndex() + step + n) % n
+  paintAlbumStage()
+}
+
+function fitAlbumMedia() {
+  const stage = $("sheet-stage")
+  const media = document.querySelector("#sheet-stage .sheet-pic img, #sheet-stage .sheet-pic video")
+  if (!stage || !media) return
+  const apply = () => {
+    const w = media.naturalWidth || media.videoWidth
+    const h = media.naturalHeight || media.videoHeight
+    if (!w || !h) return
+    stage.style.setProperty("--photo-ratio", `${w} / ${h}`)
+  }
+  if ((media.naturalWidth || media.videoWidth) > 0) apply()
+  media.addEventListener("load", apply, { once: true })
+  media.addEventListener("loadedmetadata", apply, { once: true })
+}
+
+function paintAlbumStage() {
+  const host = $("sheet-photos")
+  if (!host) return
+  host.innerHTML = albumStageHtml()
+  fitAlbumMedia()
+  bindAlbumSwipe()
+}
+
+function bindAlbumSwipe() {
+  const stage = $("sheet-stage")
+  if (!stage) return
+  let startX = 0
+  let moved = false
+  const start = (x) => {
+    startX = x
+    moved = false
+  }
+  const end = (x) => {
+    const dx = x - startX
+    if (Math.abs(dx) < 46) return
+    state.albumSwiped = true
+    stepAlbum(dx > 0 ? -1 : 1)
+  }
+  stage.addEventListener("touchstart", (event) => start(event.changedTouches[0].clientX), { passive: true })
+  stage.addEventListener("touchend", (event) => end(event.changedTouches[0].clientX), { passive: true })
+  stage.addEventListener("pointerdown", (event) => {
+    if (event.target.closest("[data-album-step]")) return
+    start(event.clientX)
+  })
+  stage.addEventListener("pointerup", (event) => {
+    if (event.target.closest("[data-album-step]")) return
+    end(event.clientX)
+  })
+  stage.addEventListener("pointermove", (event) => {
+    if (event.buttons && Math.abs(event.clientX - startX) > 12) moved = true
+  })
+}
+
+function closePeek() {
+  state.peek = -1
+  const peek = $("peek")
+  if (!peek) return
+  peek.classList.add("hidden")
+  peek.innerHTML = ""
+}
+
+function openPeek(index) {
+  const tile = state.sheetGallery[index]
+  const peek = $("peek")
+  if (!tile || !peek) return
+  state.peek = index
+  const file = tile.file
+  peek.classList.remove("hidden")
+  peek.innerHTML = `
+    <button class="peek-close" data-act="close-peek" type="button">合上</button>
+    ${file.mime.startsWith("video/")
+      ? `<video class="peek-media" src="${fileUrl(file)}" controls playsinline autoplay></video>`
+      : `<img class="peek-media" src="${fileUrl(file)}" alt="" />`}
+  `
+}
+
+function closeSheet() {
+  closePeek()
+  const sheet = $("sheet")
+  if (!sheet) return
+  sheet.classList.add("hidden")
+  sheet.innerHTML = ""
+  document.body.classList.remove("has-sheet")
+  state.view = null
+  state.dayKey = ""
+  state.fileId = ""
+  state.slide = 0
+  state.sheetGallery = []
+  state.sheetEntries = []
+}
+
+function openSheet({ title, date, gallery, entries, deleteId }) {
+  const sheet = $("sheet")
+  if (!sheet) return
+  state.sheetGallery = gallery || []
+  state.sheetEntries = entries || []
+  state.slide = 0
+  state.peek = -1
+  state.albumSwiped = false
+  document.body.classList.add("has-sheet")
+  sheet.classList.remove("hidden")
+  sheet.innerHTML = `
+    <div class="sheet-card">
+      <div class="sheet-top">
+        <div>
+          ${date ? `<p class="sheet-date">${escapeHtml(date)}</p>` : ""}
+          ${title ? `<h2>${escapeHtml(title)}</h2>` : ""}
+        </div>
+        <div class="sheet-tools">
+          ${canWrite() ? `<button class="link quiet" data-act="toggle-more" type="button">···</button>` : ""}
+          <button class="link quiet" data-act="close-sheet" type="button">合上</button>
+        </div>
+      </div>
+      ${canWrite() ? `<div class="sheet-more hidden" id="sheet-more">
+        <button class="link" data-act="edit-words" type="button">改几个字</button>
+        <button class="link" data-act="use-backdrop" type="button">用作背景</button>
+        ${deleteId ? `<button class="link danger-link" data-act="delete" data-id="${deleteId}" type="button">删去这一页</button>` : ""}
+      </div>` : ""}
+      <div class="sheet-split">
+        <aside class="sheet-photos" id="sheet-photos">${albumStageHtml()}</aside>
+        <article class="sheet-words">
+          ${albumWords(entries)}
+          ${entries.map((entry) => fileDocs(entry.files)).join("")}
+        </article>
+      </div>
+    </div>
+    <div id="peek" class="peek hidden"></div>
+  `
+  fitAlbumMedia()
+  bindAlbumSwipe()
+}
+
+function openEntrySheet(id) {
+  const entry = state.entries.find((item) => item.id === id)
+  if (!entry) return
+  state.view = id
+  state.dayKey = ""
+  openSheet({
+    title: prettyTitle(entry),
+    date: "",
+    gallery: mediaFiles(entry).map((file) => ({ entry, file })),
+    entries: [entry],
+    deleteId: entry.id
+  })
+}
+
+function openDaySheet(key) {
+  const day = findDay(key)
+  if (!day) return
+  state.dayKey = key
+  state.view = day.entries[0]?.id || ""
+  const titled = day.entries.find((item) => prettyTitle(item))
+  openSheet({
+    title: prettyTitle(titled || day.entries[0]),
+    date: "",
+    gallery: dayMedia(day),
+    entries: day.entries,
+    deleteId: day.entries.length === 1 ? day.entries[0].id : ""
+  })
+}
+
+function renderUs() {
+  if (state.archive === "year") return renderYearbook()
+  if (state.archive === "dates") return renderDates()
+  if (state.archive === "toyou") return renderToyous()
+  if (state.tale.book === "us" && (state.tale.phase === "intro" || state.tale.phase === "play")) {
+    return renderTale()
+  }
+  const days = usYearGroups(bookEntries()).flatMap((block) => block.seasons.flatMap((season) => season.days))
+  const profile = archiveData()
+  const together = daysTogetherSince(profile.togetherSince)
+  const next = nextQuietDate(profile)
   $("main").innerHTML = `
+    <section class="book-head">
+      <div class="book-head-nav">
+        <button class="cover-mark" data-tab="door" type="button">封面</button>
+        <h2 class="cover-name">我们</h2>
+        ${days.length ? `<button class="link quiet" data-act="replay-tale" type="button">从头看</button>` : `<span></span>`}
+      </div>
+    </section>
+    <div class="archive-row">
+      <button class="archive-chip" data-act="open-yearbook" type="button">这一年我们</button>
+      <button class="archive-chip" data-act="open-dates" type="button">${together ? `见面 ${together} 天` : "纪念"}</button>
+      <button class="archive-chip" data-act="open-toyou" type="button">想你</button>
+      ${next ? `<span class="archive-next">${escapeHtml(next.title)} · ${escapeHtml(next.countdown)}</span>` : ""}
+    </div>
+    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(days, capsuleHtml)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
+  `
+  bindWalls()
+}
+
+function renderYearbook() {
+  const years = yearbookYears()
+  const year = years.includes(state.yearbookYear) ? state.yearbookYear : years[0]
+  state.yearbookYear = year
+  const book = yearbookOf(year)
+  const empty = book.months.length === 0
+  $("main").innerHTML = `
+    <section class="book-head">
+      <div class="book-head-nav">
+        <button class="cover-mark" data-act="close-archive" type="button">回到我们</button>
+        <h2 class="cover-name">这一年我们</h2>
+        <span></span>
+      </div>
+    </section>
+    ${years.length > 1 ? `<div class="archive-row">${years.map((item) => `<button class="archive-chip ${item === year ? "on" : ""}" data-act="yearbook-year" data-year="${item}" type="button">${item}年</button>`).join("")}</div>` : ""}
+    ${empty ? `<div class="empty"><p>这一年还是空白。写下几页，就能翻开。</p></div>` : `
+      ${book.coverUrl ? `<img class="year-cover" src="${book.coverUrl}" alt="" />` : ""}
+      <p class="cover-line">${escapeHtml(book.yearLabel)} · ${book.stats.photoCount} 组影像 · ${book.stats.letterCount} 封信 · ${book.stats.chatCount} 段对话</p>
+      ${book.months.map((month) => `
+        <section class="year-month">
+          <h3>${escapeHtml(month.label)}</h3>
+          ${month.stories.map((entry) => `<p><b>${escapeHtml(kindLabel(entry.type))}</b> ${escapeHtml(prettyTitle(entry) || "")}${entry.body ? ` · ${escapeHtml(String(entry.body).replace(/\s+/g, " ").slice(0, 48))}` : ""}</p>`).join("")}
+        </section>
+      `).join("")}
+    `}
+  `
+}
+
+function renderDates() {
+  const profile = archiveData()
+  const board = webDateBoard(profile)
+  const writable = canWrite()
+  $("page-title").textContent = "纪念"
+  $("page-sub").textContent = "见面已经多少天，纪念日还有多少天。"
+  $("main").innerHTML = `
+    <section class="book-head">
+      <div class="book-head-nav">
+        <button class="cover-mark" data-act="close-archive" type="button">回到我们</button>
+        <h2 class="cover-name">纪念</h2>
+        <span></span>
+      </div>
+    </section>
+    <section class="card form count-hero">
+      <p class="muted">见面</p>
+      <p class="count-num">${board.togetherLabel ? escapeHtml(board.togetherLabel) : "还没记下见面那天"}</p>
+      ${writable ? `<input id="a-since" class="input" type="date" value="${escapeHtml(board.togetherSince)}" />` : `<p class="muted">${escapeHtml(board.togetherSince || "")}</p>`}
+    </section>
+    ${board.nextMeet ? `<section class="card form count-hero">
+      <p class="muted">${escapeHtml(board.nextMeet.hint || "见面")}</p>
+      <p class="count-num">${escapeHtml(board.nextMeet.countdown)}</p>
+      <p class="muted">${escapeHtml(board.nextMeet.title || "")} · ${escapeHtml(board.nextMeet.nextLabel || "")}</p>
+      ${writable && !board.nextMeet.virtual ? `<button class="link quiet" data-act="remove-date" data-id="${escapeHtml(board.nextMeet.id || board.nextMeet.date)}" type="button">去掉</button>` : ""}
+    </section>` : `<section class="card form count-hero"><p class="muted">下次见面</p><p class="count-num">还没有下次</p></section>`}
+    <section class="card form">
+      <p class="muted">纪念日</p>
+      ${board.dates.map((item) => `
+        <div class="date-count-row">
+          <div>
+            <p class="muted">${escapeHtml(item.title || "纪念日")}</p>
+            <p class="count-mid">${escapeHtml(item.countdown || "")}</p>
+            <p class="muted">${escapeHtml(item.hint || "")}${item.nextLabel ? " · " + escapeHtml(item.nextLabel) : ""}${item.yearly ? " · 每年" : ""}</p>
+          </div>
+          ${writable && !item.virtual ? `<button class="link quiet" data-act="remove-date" data-id="${escapeHtml(item.id || item.date)}" type="button">去掉</button>` : ""}
+        </div>
+      `).join("") || `<p class="muted">生日、在一起的那天，记下来就会倒数。</p>`}
+    </section>
+    ${writable ? `
+    <section class="card form">
+      <label class="muted">记下一日</label>
+      <input id="a-title" class="input" placeholder="下次见面，或某个只对你们有意义的日子" />
+      <input id="a-date" class="input" type="date" value="${archiveDateLabel(new Date())}" />
+      <label class="check"><input id="a-meet" type="checkbox" /> 这是下次见面</label>
+      <label class="check"><input id="a-yearly" type="checkbox" checked /> 每年都数这一天</label>
+      <button class="btn primary" data-act="save-dates" type="button">收下，开始计时</button>
+    </section>` : `<p class="muted">这本册子打开后，纪念只能看。</p>`}
+  `
+}
+
+function toyousDateLabel(entry) {
+  if (entry.dateId && quietTitle(entry.dateId)) return `写给 · ${quietTitle(entry.dateId)}`
+  if (entry.dated === false) return "还没标日子"
+  return archiveDateLabel(entry.happenedAt)
+}
+
+function renderToyous() {
+  const list = toyousEntries()
+  const next = nextQuietDate(archiveData())
+  const writable = canWrite()
+  $("page-title").textContent = "想你"
+  $("page-sub").textContent = "写给你的话，你也能看见。"
+  $("main").innerHTML = `
+    <section class="book-head">
+      <div class="book-head-nav">
+        <button class="cover-mark" data-act="close-archive" type="button">回到我们</button>
+        <h2 class="cover-name">想你</h2>
+        ${writable ? `<button class="link quiet" data-compose="toyou" type="button">写一句</button>` : `<span></span>`}
+      </div>
+    </section>
+    ${next ? `<button class="card missive-date" data-act="open-dates" type="button"><b>${escapeHtml(next.title)}</b><span>${escapeHtml(next.countdown)} · ${escapeHtml(next.dateLabel)}</span></button>` : `<button class="card missive-date" data-act="open-dates" type="button"><b>纪念日</b><span>还没有记下的日子。下次见面也可以记在这里。</span></button>`}
+    ${list.length ? list.map((entry) => `
+      <article class="card missive" data-open="${escapeHtml(entry.id)}">
+        ${foldedTextHtml(entry.id, entry.body || "", "missive-body")}
+        ${mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).length ? `<div class="missive-thumbs">${mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).slice(0, 3).map((file) => `<img src="${fileUrl(file)}" alt="" />`).join("")}</div>` : ""}
+        <p class="muted">${escapeHtml(toyousDateLabel(entry))}</p>
+      </article>
+    `).join("") : `<div class="empty"><p>还没有想对你说的话。</p>${writable ? `<button class="btn primary" data-compose="toyou" type="button">写一句</button>` : ""}</div>`}
+  `
+}
+
+function renderAdd() {
+  if (state.compose === "video") state.compose = "photo"
+  state.about = "us"
+  const type = state.compose
+  const kinds = KINDS
+  const letterAccept = "image/*,.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  const miss = type === "toyou"
+  $("main").innerHTML = `
+    <button class="cover-mark" data-tab="us" type="button">回到我们</button>
     <div class="compose-types">
-      ${KINDS.map((item) => `<button class="btn ${type === item.type ? "primary" : "plain"}" data-compose="${item.type}" type="button">${item.label}</button>`).join("")}
+      ${kinds.map((item) => `<button class="btn ${type === item.type ? "primary" : "plain"}" data-compose="${item.type}" type="button">${item.label}</button>`).join("")}
     </div>
     <section class="card form">
-      <input id="f-title" class="input" placeholder="${titlePlaceholder(type)}" />
-      <input id="f-when" class="input" type="datetime-local" value="${toDatetimeLocal(Date.now())}" />
-      ${type === "chat" || type === "note" ? `<textarea id="f-body" placeholder="${type === "chat" ? "把要留下的那段对话粘贴进来。也可以从电脑版微信导出后再复制。" : "写一句当时想记住的话。"}"></textarea>` : ""}
-      ${type === "chat" ? `<label class="btn ghost file-btn">从导出的 txt / html 读入<input id="f-chatfile" type="file" accept=".txt,.html,.htm,text/plain,text/html" /></label>` : ""}
-      ${type === "photo" ? `<label class="btn ghost file-btn">选择照片<input id="f-files" type="file" accept="image/*" multiple /></label>` : ""}
-      ${type === "video" ? `<label class="btn ghost file-btn">选择视频<input id="f-files" type="file" accept="video/*" multiple /></label>` : ""}
-      ${type === "letter" ? `<label class="btn ghost file-btn">选择 Word / PDF<input id="f-files" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" /></label>` : ""}
-      <p id="f-picked" class="muted"></p>
-      <button class="btn primary" id="f-save" type="button">收进故事</button>
+      <p class="muted">${miss ? "不必起标题。可以附上几张照片。日子可空，也可以写给某个纪念日。" : "不必按年份传。这一组就是一集。日子可空。"}</p>
+      ${miss ? "" : `<input id="f-title" class="input" placeholder="${titlePlaceholder(type)}" value="${escapeHtml(state.draftTitle || "")}" />`}
+      <label class="muted">日子，可空</label>
+      <input id="f-when" class="input" type="date" value="${escapeHtml(state.draftWhen || "")}" />
+      ${miss && quietDates().length ? `<div class="quiet-chips">${quietDates().map((item) => `<button class="chip ${state.draftDateId === item.id ? "on" : ""}" data-act="pick-quiet" data-id="${escapeHtml(item.id)}" data-date="${escapeHtml(item.date || "")}" type="button">${escapeHtml(item.title)}</button>`).join("")}</div>` : ""}
+      ${miss ? `<button class="link quiet" data-act="open-dates" type="button">${quietDates().length ? "管理纪念日" : "先记一个纪念日"}</button>` : ""}
+      <textarea id="f-body" maxlength="${BODY_MAX}" placeholder="${bodyPlaceholder(type)}">${escapeHtml(state.draftBody || "")}</textarea>
+      <p id="f-count" class="body-count">${Math.min((state.draftBody || "").length, BODY_MAX)} / ${BODY_MAX}</p>
+      ${type === "toyou" ? `<label class="btn ghost file-btn">${state.draftFiles.length ? "再放入照片" : "放入照片"}<input id="f-files" type="file" accept="image/*" multiple /></label>` : ""}
+      ${type === "photo" ? `<label class="btn ghost file-btn">${state.draftFiles.length ? "再放入照片或视频" : "放入照片或视频"}<input id="f-files" type="file" accept="image/*,video/*" multiple /></label>` : ""}
+      ${type === "chat" ? `<label class="btn ghost file-btn">放入电脑上导出的 txt / html<input id="f-chatfile" type="file" accept=".txt,.html,.htm,text/plain,text/html" /></label>
+        <p class="muted">网页也读不到微信。完整记录请先在手机把这一聊「导出到电脑」，再用 WeFlow / 留痕导出文件放到这里。小程序只适合短摘录。</p>` : ""}
+      ${type === "letter" ? `
+        <div class="row-btns">
+          <label class="btn ghost file-btn">拍下手写信<input id="f-camera" type="file" accept="image/*" capture="environment" multiple /></label>
+          <label class="btn ghost file-btn">放入照片、Word 或 PDF<input id="f-files" type="file" accept="${letterAccept}" multiple /></label>
+        </div>
+      ` : ""}
+      ${type === "photo" ? draftPreviewHtml("随便选一组即可，不必按时间顺序。有拍摄时间的会落到那一年。") : ""}
+      ${type === "letter" ? draftPreviewHtml("可只写信，也可拍多页手写，或放入 Word、PDF。") : ""}
+      ${type === "toyou" ? draftPreviewHtml("照片可空。最多留几张就好。") : ""}
+      <button class="btn primary" id="f-save" type="button">${miss ? "放进想你" : "放进我们的册子"}</button>
     </section>
-    <p class="sub">${Cloud.on() ? "保存后会上传到云端，知道链接和口令的人刷新就能看到。" : "还没开通云端时，内容只留在这台浏览器。开通方法在「我们」。"}</p>
+    <section class="card form">
+      <p class="muted">封面背景是屏幕上方一条横幅。选好照片后，会标出这台设备上实际能看见的范围，你再拖框裁好。</p>
+      ${backdropUrl() ? `<img class="backdrop-pick" src="${backdropUrl()}" alt="" />` : ""}
+      <div class="row-btns">
+        <label class="btn ghost file-btn">换封面背景<input id="f-backdrop" type="file" accept="image/*" /></label>
+        ${backdropEntry() ? `<button class="btn plain" data-act="clear-backdrop" type="button">还原底色</button>` : ""}
+      </div>
+    </section>
+    <section class="card form">
+      <p class="muted">可以放多首。点歌名设为打开册子时默认在听的那首；翻开后左下角 ♪ 两边也能切换。先把 MP3 存到「文件」或「下载」，弹出窗口里请选「文件」，不要选「音乐」。</p>
+      <ul class="bgm-list">
+        ${bgmTracks().map((track) => `
+          <li class="${track.id === bgmActiveId() ? "on" : ""}">
+            <button class="bgm-pick" data-act="play-bgm" data-id="${escapeHtml(track.id)}" type="button">${escapeHtml(track.name)}${track.custom ? "" : "（默认）"}</button>
+            ${track.id === bgmActiveId() ? `<span class="bgm-now">正在听</span>` : ""}
+            ${track.custom ? `<button class="btn plain bgm-drop" data-act="remove-bgm" data-id="${escapeHtml(track.id)}" type="button">去掉</button>` : ""}
+          </li>
+        `).join("")}
+      </ul>
+      <p id="bgm-status" class="muted hidden"></p>
+      <div class="row-btns">
+        <button class="btn ghost" data-act="pick-bgm" type="button">${bgmFiles(bgmEntry()).length ? "再加一首" : "放入背景音乐"}</button>
+        <input id="f-bgm" class="sr-file" type="file" accept=".mp3,.m4a,audio/*,*/*" multiple />
+        ${bgmFiles(bgmEntry()).length ? `<button class="btn plain" data-act="clear-bgm" type="button">清空自选音乐</button>` : ""}
+      </div>
+    </section>
   `
 }
 
 function titlePlaceholder(type) {
-  if (type === "chat") return "这段对话可以叫什么，比如 深夜闲聊"
-  if (type === "photo") return "这组照片，比如 第一次旅行"
-  if (type === "video") return "这段视频"
-  if (type === "letter") return "这封信的名字"
-  return "这一句，比如 相识 100 天"
+  if (type === "photo") return "这一集想叫什么，比如 海边那天下午"
+  if (type === "letter") return "这一封，想叫它什么"
+  if (type === "chat") return "这段对话，想叫它什么"
+  if (type === "note") return "这一句，想叫它什么"
+  if (type === "toyou") return ""
+  return "想叫这一天什么"
+}
+
+function bodyPlaceholder(type) {
+  if (type === "photo") return "写给她看的话，点开会在照片旁边。"
+  if (type === "letter") return "写给对方的话，或给这封信留一句旁注。"
+  if (type === "chat") return "把要留下的那段对话贴进来，或放入电脑上导出的 txt / html。"
+  if (type === "note") return "一句当时想记下的话。"
+  if (type === "toyou") return "想对你说的，写在这里。"
+  return "想写下的话"
 }
 
 function renderMine() {
-  const count = (type) => state.entries.filter((item) => item.type === type).length
+  const count = (who) => state.entries.filter((item) => inferWho(item) === who).length
   $("main").innerHTML = `
+    <section class="cover">
+      <p class="cover-mark">只给你们</p>
+      <h2 class="cover-name">我们</h2>
+      <div class="flourish" aria-hidden="true"><span></span></div>
+      <p class="cover-line">贺紫钦，和这本册子</p>
+    </section>
     <div class="stats">
-      <div class="card stat"><b>${state.entries.length}</b><span>点滴</span></div>
-      <div class="card stat"><b>${count("chat") + count("letter")}</b><span>聊天/信</span></div>
-      <div class="card stat"><b>${count("photo") + count("video")}</b><span>影像</span></div>
+      <div class="card stat"><b>${count("her")}</b><span>紫钦</span></div>
+      <div class="card stat"><b>${count("us")}</b><span>我们</span></div>
+      <div class="card stat"><b>${count("words")}</b><span>字</span></div>
     </div>
     <section class="card list">
-      <h3>可以记下</h3>
-      <p>微信聊天摘录（粘贴或导入导出文件）</p>
-      <p>照片、视频</p>
-      <p>电子信：Word / PDF</p>
-      <p>一句纪念日备注</p>
+      <h3>可以放进来</h3>
+      <p>紫钦的照片、视频</p>
+      <p>两个人的合照、视频</p>
+      <p>想留下的对话、信、一句话</p>
     </section>
-    <section class="card list">
-      <h3>共享状态</h3>
-      <p>${Cloud.on() ? "已接上云函数。你记下的内容会存到云端，其他人打开同一网站刷新就能看。" : "还差云函数地址。免费托管不能上传网页，改用「新建云函数」即可。"}</p>
-    </section>
-    <section class="card list">
-      <h3>做不到</h3>
-      <p class="muted">自动读取微信正在聊的记录</p>
-      <p class="muted">扫描整机相册</p>
-    </section>
-    <button class="btn ghost block" data-act="demo" type="button">载入示例故事</button>
-    <button class="btn danger block" data-act="clear" type="button" style="margin-top:10px">${Cloud.on() ? "清空云端故事（所有人都会看不到）" : "清空本机故事"}</button>
+    <button class="btn danger block" data-act="clear" type="button" style="margin-top:18px">清空这本册子</button>
   `
+}
+
+function lookThumbs(gallery, index) {
+  if (gallery.length < 2) return ""
+  return `<div class="look-thumbs">${gallery.map((tile, i) => `
+    <button class="look-thumb ${i === index ? "on" : ""}" data-slide-to="${i}" type="button">
+      ${tile.file.mime.startsWith("video/")
+        ? `<video src="${fileUrl(tile.file)}" muted playsinline preload="metadata"></video>`
+        : `<img src="${fileUrl(tile.file)}" alt="" />`}
+    </button>`).join("")}</div>
+    <p class="look-count">${index + 1} / ${gallery.length}</p>`
+}
+
+function lookStage(gallery) {
+  const index = Math.max(0, Math.min(state.slide, gallery.length - 1))
+  state.slide = index
+  const tile = gallery[index]
+  if (!tile) return ""
+  const file = tile.file
+  return `
+    <div id="look-stage" class="look-stage">
+      ${gallery.length > 1 ? `<button class="look-nav prev" data-slide-step="-1" type="button">‹</button>` : ""}
+      <div class="media-frame">
+        ${file.mime.startsWith("video/")
+          ? `<video class="hero-img" src="${fileUrl(file)}" controls playsinline></video>`
+          : `<img class="hero-img" src="${fileUrl(file)}" alt="" />`}
+      </div>
+      ${gallery.length > 1 ? `<button class="look-nav next" data-slide-step="1" type="button">›</button>` : ""}
+    </div>
+    ${lookThumbs(gallery, index)}
+  `
+}
+
+function renderLookPage({ title, date, words, gallery, docs, deleteId }) {
+  $("page-title").textContent = title
+  $("page-sub").textContent = date
+  $("main").innerHTML = `
+    <div class="flourish" aria-hidden="true"><span></span></div>
+    ${gallery.length ? lookStage(gallery) : ""}
+    ${words}
+    ${docs}
+    <div class="row-btns" style="margin-top:16px">
+      <button class="btn plain" data-act="back" type="button">返回</button>
+      ${deleteId ? `<button class="btn danger" data-act="delete" data-id="${deleteId}" type="button">删除</button>` : ""}
+    </div>
+  `
+  bindLookSwipe((step) => {
+    if (!gallery.length) return
+    state.slide = (state.slide + step + gallery.length) % gallery.length
+    const next = gallery[state.slide]
+    if (next) {
+      state.view = next.entry.id
+      state.fileId = next.file.id || ""
+    }
+    render()
+  })
+}
+
+function fileDocs(files) {
+  return (files || []).map((file) => {
+    if (file.mime.startsWith("image/") || file.mime.startsWith("video/")) return ""
+    if (file.mime === "application/pdf" || /\.pdf$/i.test(file.name)) {
+      return `<iframe class="preview-frame" src="${fileUrl(file)}" title="${escapeHtml(file.name)}"></iframe>`
+    }
+    return `<section class="card form"><p>${escapeHtml(file.name)}</p><a class="btn ghost" href="${fileUrl(file)}" download="${escapeHtml(file.name)}">打开这封信</a></section>`
+  }).join("")
 }
 
 function renderDetail(id) {
@@ -308,27 +2253,143 @@ function renderDetail(id) {
     state.view = null
     return render()
   }
-  $("page-title").textContent = entry.title || kindLabel(entry.type)
-  $("page-sub").textContent = `${kindLabel(entry.type)} · ${formatDay(entry.happenedAt)}`
-  const files = entry.files || []
-  $("main").innerHTML = `
-    ${entry.body ? `<section class="card form"><div class="excerpt" style="max-height:none">${escapeHtml(entry.body)}</div></section>` : ""}
-    ${files.map((file) => {
-      if (file.mime.startsWith("image/")) return `<img class="hero-img" src="${fileUrl(file)}" alt="${escapeHtml(file.name)}" />`
-      if (file.mime.startsWith("video/")) return `<video class="hero-img" src="${fileUrl(file)}" controls></video>`
-      if (file.mime === "application/pdf" || /\.pdf$/i.test(file.name)) {
-        return `<iframe class="preview-frame" src="${fileUrl(file)}" title="${escapeHtml(file.name)}"></iframe>`
+  const gallery = mediaFiles(entry).map((file) => ({ entry, file }))
+  state.slide = Math.min(state.slide, Math.max(gallery.length - 1, 0))
+  renderLookPage({
+    title: prettyTitle(entry) || (inferWho(entry) === "us" ? "我们" : "字"),
+    date: "",
+    words: entry.body ? foldedTextHtml(entry.id, entry.body, "letter-sheet") : "",
+    gallery,
+    docs: fileDocs(entry.files),
+    deleteId: entry.id
+  })
+}
+
+function renderDayLook(key) {
+  const days = usYearGroups(bookEntries()).flatMap((block) => block.seasons.flatMap((season) => season.days))
+  const day = days.find((item) => item.key === key)
+  if (!day) {
+    state.dayKey = ""
+    return render()
+  }
+  const gallery = dayMedia(day)
+  const words = day.entries.filter((item) => item.body).map((item) => foldedTextHtml(item.id, item.body, "letter-sheet")).join("")
+  const docs = day.entries.map((item) => fileDocs(item.files)).join("")
+  const titled = day.entries.find((item) => prettyTitle(item))
+  state.slide = Math.min(state.slide, Math.max(gallery.length - 1, 0))
+  renderLookPage({
+    title: prettyTitle(titled || day.entries[0]),
+    date: "",
+    words,
+    gallery,
+    docs,
+    deleteId: day.entries.length === 1 ? day.entries[0].id : ""
+  })
+}
+
+function isTrial(entry) {
+  if (isBackdrop(entry) || isBgm(entry)) return false
+  return !!entry.demo || String(entry.title || "").startsWith("试片")
+}
+
+let lingerWait = 0
+const trackSeeds = new WeakMap()
+
+function updateLinger() {
+  const walls = Array.from(document.querySelectorAll("[data-wall]"))
+  if (!walls.length) return
+  for (const wall of walls) {
+    const items = Array.from(wall.querySelectorAll(".polaroid, .capsule"))
+    if (!items.length) continue
+    const box = wall.getBoundingClientRect()
+    const hovered = items.find((el) => el.matches(":hover"))
+    let best = hovered || null
+    let bestDist = Infinity
+    if (!hovered) {
+      const mid = box.left + box.width * 0.4
+      for (const el of items) {
+        const item = el.getBoundingClientRect()
+        if (item.right < box.left || item.left > box.right) continue
+        if (item.bottom < box.top || item.top > box.bottom) continue
+        const dist = Math.abs((item.left + item.right) / 2 - mid)
+        if (dist < bestDist) {
+          bestDist = dist
+          best = el
+        }
       }
-      return `<section class="card form"><p>${escapeHtml(file.name)}</p><a class="btn ghost" href="${fileUrl(file)}" download="${escapeHtml(file.name)}">打开 / 下载这封信</a><p class="muted">Word 文件请下载后用本地软件查看。</p></section>`
-    }).join("")}
-    <div class="row-btns" style="margin-top:16px">
-      <button class="btn danger" data-act="delete" data-id="${entry.id}" type="button">删除这条</button>
-      <button class="btn plain" data-act="back" type="button">返回</button>
-    </div>
-  `
+    }
+    for (const el of items) el.classList.toggle("is-lingering", el === best)
+  }
+}
+
+function fillTrackSet(track) {
+  const wall = track.closest("[data-wall]")
+  const set = track.querySelector(".track-set")
+  if (!wall || !set || !set.children.length) return 0
+  if (!trackSeeds.has(set)) trackSeeds.set(set, set.innerHTML)
+  const seed = trackSeeds.get(set)
+  const copies = Array.from(track.querySelectorAll(".track-set"))
+  const need = Math.max(wall.clientWidth, 360) + 32
+  let guard = 0
+  while (set.offsetWidth < need && guard < 8) {
+    set.insertAdjacentHTML("beforeend", seed)
+    guard += 1
+  }
+  copies.forEach((copy, i) => {
+    if (i && copy.innerHTML !== set.innerHTML) copy.innerHTML = set.innerHTML
+  })
+  return set.offsetWidth
+}
+
+function syncTrackMotion(track) {
+  const width = fillTrackSet(track) || 480
+  track.style.setProperty("--wall-dur", `${Math.max(12, width / 42)}s`)
+}
+
+function bindWalls() {
+  document.querySelectorAll("[data-track]").forEach((track) => {
+    syncTrackMotion(track)
+    track.querySelectorAll("img").forEach((img) => {
+      if (img.complete) return
+      img.addEventListener("load", () => syncTrackMotion(track), { once: true })
+    })
+  })
+  document.querySelectorAll("[data-wall]").forEach((wall) => {
+    wall.addEventListener("pointerdown", (event) => {
+      if (event.target.closest(".polaroid, .capsule")) wall.classList.add("is-paused")
+    })
+    wall.addEventListener("pointerup", () => {
+      window.setTimeout(() => wall.classList.remove("is-paused"), 1000)
+    })
+    wall.addEventListener("pointercancel", () => wall.classList.remove("is-paused"))
+    if (window.matchMedia("(hover: hover)").matches) {
+      wall.addEventListener("pointerover", (event) => {
+        if (event.target.closest(".polaroid, .capsule")) wall.classList.add("is-paused")
+      })
+      wall.addEventListener("pointerout", (event) => {
+        const item = event.target.closest(".polaroid, .capsule")
+        if (!item) return
+        const next = event.relatedTarget && event.relatedTarget.closest && event.relatedTarget.closest(".polaroid, .capsule")
+        if (!next) wall.classList.remove("is-paused")
+      })
+    }
+  })
+  window.setTimeout(updateLinger, 80)
+}
+
+function queueLinger(immediate) {
+  window.clearTimeout(lingerWait)
+  if (immediate) {
+    updateLinger()
+    return
+  }
+  lingerWait = window.setTimeout(updateLinger, 180)
 }
 
 function bindEvents() {
+  if ($("bgm-btn")) $("bgm-btn").addEventListener("click", toggleBgm)
+  if ($("bgm-prev")) $("bgm-prev").addEventListener("click", () => skipBgm(-1))
+  if ($("bgm-next")) $("bgm-next").addEventListener("click", () => skipBgm(1))
   if ($("gate-btn")) $("gate-btn").addEventListener("click", unlock)
   if ($("gate-input")) {
     $("gate-input").addEventListener("keydown", (event) => {
@@ -341,53 +2402,477 @@ function bindEvents() {
     switchTab(tab.dataset.tab)
   })
   $("main")?.addEventListener("click", onMainClick)
+  $("sheet")?.addEventListener("click", onSheetClick)
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      if (cropOpen()) closeCropper()
+      else if (state.peek >= 0) closePeek()
+      else if (state.tale.phase === "intro" || state.tale.phase === "play") finishTale()
+      else closeSheet()
+      return
+    }
+    if (state.peek >= 0) return
+    if (event.key === "ArrowLeft") stepAlbum(-1)
+    if (event.key === "ArrowRight") stepAlbum(1)
+  })
+  $("main")?.addEventListener("input", (event) => {
+    if (event.target.id !== "f-body") return
+    const n = Math.min(event.target.value.length, BODY_MAX)
+    const el = $("f-count")
+    if (el) el.textContent = `${n} / ${BODY_MAX}`
+  })
   $("main")?.addEventListener("change", onMainChange)
+  $("main")?.addEventListener("pointerover", (event) => {
+    const item = event.target.closest(".polaroid, .capsule")
+    if (!item) return
+    queueLinger(true)
+  })
+  $("main")?.addEventListener("pointerout", (event) => {
+    const item = event.target.closest(".polaroid, .capsule")
+    if (!item) return
+    const next = event.relatedTarget && event.relatedTarget.closest && event.relatedTarget.closest(".polaroid, .capsule")
+    if (next === item) return
+    queueLinger(true)
+  })
+  window.addEventListener("scroll", () => queueLinger(false), { passive: true })
+  window.addEventListener("resize", () => {
+    queueLinger(true)
+    if (cropOpen()) layoutCrop(false)
+  })
+  const cropper = $("cropper")
+  if (cropper) {
+    cropper.addEventListener("click", async (event) => {
+      const act = event.target.closest("[data-act]")
+      if (!act) return
+      if (act.dataset.act === "crop-cancel") {
+        closeCropper()
+        return
+      }
+      if (act.dataset.act === "crop-ok") {
+        act.disabled = true
+        act.textContent = "正在放上…"
+        try {
+          await confirmCrop()
+        } catch (error) {
+          alert(error.message || "换成背景失败")
+          act.disabled = false
+          act.textContent = "用这一条"
+        }
+      }
+    })
+    cropper.addEventListener("input", (event) => {
+      if (event.target.id === "crop-zoom" && crop) setCropZoom(Number(event.target.value))
+    })
+    cropper.addEventListener("pointerdown", (event) => {
+      if (!crop || !event.target.closest("#crop-board")) return
+      event.preventDefault()
+      const board = $("crop-board")
+      if (board?.setPointerCapture) board.setPointerCapture(event.pointerId)
+      if (!crop.pointers) crop.pointers = new Map()
+      crop.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      if (crop.pointers.size === 2) {
+        const pts = Array.from(crop.pointers.values())
+        crop.pinch = {
+          dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
+          zoom: crop.zoom
+        }
+        crop.drag = null
+      } else {
+        crop.drag = { x: event.clientX, y: event.clientY }
+        crop.pinch = null
+      }
+    })
+    cropper.addEventListener("pointermove", (event) => {
+      if (!crop?.pointers?.has(event.pointerId)) return
+      crop.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      if (crop.pointers.size === 2 && crop.pinch) {
+        const pts = Array.from(crop.pointers.values())
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)
+        if (crop.pinch.dist) setCropZoom(crop.pinch.zoom * (dist / crop.pinch.dist))
+        const slider = $("crop-zoom")
+        if (slider) slider.value = String(crop.zoom)
+        return
+      }
+      if (!crop.drag) return
+      moveCropBy(event.clientX - crop.drag.x, event.clientY - crop.drag.y)
+      crop.drag = { x: event.clientX, y: event.clientY }
+    })
+    const endCropPointer = (event) => {
+      if (!crop?.pointers) return
+      crop.pointers.delete(event.pointerId)
+      if (crop.pointers.size < 2) crop.pinch = null
+      if (!crop.pointers.size) crop.drag = null
+    }
+    cropper.addEventListener("pointerup", endCropPointer)
+    cropper.addEventListener("pointercancel", endCropPointer)
+  }
+}
+
+function startBgm() {
+  const audio = $("bgm")
+  const btn = $("bgm-btn")
+  if (!audio || !btn) return
+  $("bgm-dock")?.classList.remove("hidden")
+  applyBgm()
+  audio.volume = 0.32
+  const muted = sessionStorage.getItem("om_bgm") === "off"
+  if (muted) {
+    audio.pause()
+    btn.classList.add("off")
+    return
+  }
+  const play = audio.play()
+  if (play && play.catch) {
+    play.catch(() => btn.classList.add("off"))
+  }
+  btn.classList.toggle("off", audio.paused)
+}
+
+function toggleBgm() {
+  const audio = $("bgm")
+  const btn = $("bgm-btn")
+  if (!audio || !btn) return
+  if (audio.paused) {
+    sessionStorage.setItem("om_bgm", "on")
+    audio.play().catch(() => {})
+    btn.classList.remove("off")
+    return
+  }
+  sessionStorage.setItem("om_bgm", "off")
+  audio.pause()
+  btn.classList.add("off")
+}
+
+function prefersQuietMotion() {
+  return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+}
+
+function openTheBook() {
+  const folio = $("folio")
+  $("gate").classList.add("hidden")
+  $("app").classList.remove("hidden")
+  render()
+  startBgm()
+  if (!folio || prefersQuietMotion()) return
+  folio.classList.remove("hidden", "is-open")
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => folio.classList.add("is-open"))
+  })
+  window.setTimeout(() => {
+    folio.classList.add("hidden")
+    folio.classList.remove("is-open")
+  }, 1100)
 }
 
 function unlock() {
-  if ($("gate-input").value.trim() !== ACCESS_CODE) {
+  const code = $("gate-input").value.trim()
+  if (!ACCESS[code]) {
     $("gate-error").classList.remove("hidden")
     return
   }
-  sessionStorage.setItem("om_ok", "1")
-  $("gate").classList.add("hidden")
-  $("app").classList.remove("hidden")
+  rememberGate(code)
+  openTheBook()
+}
+
+function onSheetClick(event) {
+  if (applyFoldToggle(event)) return
+  if (event.target.closest("[data-act='close-peek']") || event.target.id === "peek") {
+    closePeek()
+    return
+  }
+  const step = event.target.closest("[data-album-step]")
+  if (step) {
+    stepAlbum(Number(step.dataset.albumStep))
+    return
+  }
+  const peekBtn = event.target.closest("[data-peek]")
+  if (peekBtn) {
+    if (state.albumSwiped) {
+      state.albumSwiped = false
+      return
+    }
+    openPeek(Number(peekBtn.dataset.peek))
+    return
+  }
+  if (event.target.closest("[data-act='toggle-more']")) {
+    $("sheet-more")?.classList.toggle("hidden")
+    return
+  }
+  if (event.target.closest("[data-act='edit-words']")) {
+    beginSheetEdit()
+    return
+  }
+  if (event.target.closest("[data-act='cancel-edit']")) {
+    cancelSheetEdit()
+    return
+  }
+  if (event.target.closest("[data-act='save-edit']")) {
+    saveSheetEdit().catch((error) => {
+      alert(error.message || "改字失败")
+      const btn = document.querySelector("[data-act='save-edit']")
+      if (btn) {
+        btn.disabled = false
+        btn.textContent = "改好了"
+      }
+    })
+    return
+  }
+  if (event.target.id === "sheet" || event.target.closest("[data-act='close-sheet']")) {
+    closeSheet()
+    return
+  }
+  onMainClick(event)
 }
 
 function switchTab(tab) {
-  state.tab = tab
+  if (tab === "her") tab = "us"
+  if (tab === "add" && !canWrite()) return
+  let archive = ""
+  let next = tab
+  if (tab === "dates") {
+    next = "us"
+    archive = "dates"
+  } else if (tab === "toyou") {
+    next = "us"
+    archive = "toyou"
+  }
+  const samePlace = next === state.tab && archive === (state.archive || "")
+  if (samePlace && (state.tale.phase === "intro" || state.tale.phase === "play")) {
+    finishTale()
+    return
+  }
+  if (samePlace) return
+  stopTaleTimer()
+  closeSheet()
+  if (next !== "add") clearDraft()
+  const from = state.tab
+  state.tab = next
   state.view = null
-  document.querySelectorAll(".tab").forEach((btn) => btn.classList.toggle("on", btn.dataset.tab === tab))
+  state.dayKey = ""
+  state.fileId = ""
+  state.slide = 0
+  if (next === "us") state.about = "us"
+  state.archive = next === "us" ? archive : ""
+  if (next === "us" && !archive) beginTale(next, from === "door")
+  else state.tale = { book: "", phase: "wall", index: 0, scenes: [] }
   render()
 }
 
 async function onMainClick(event) {
   const tab = event.target.closest("[data-tab]")
   if (tab) return switchTab(tab.dataset.tab)
-  const filter = event.target.closest("[data-filter]")
-  if (filter) {
-    state.filter = filter.dataset.filter
+  const about = event.target.closest("[data-about]")
+  if (about) {
+    state.about = about.dataset.about
+    state.about = "us"
+    render()
+    return
+  }
+  const drop = event.target.closest("[data-draft-remove]")
+  if (drop) {
+    removeDraft(Number(drop.dataset.draftRemove))
     render()
     return
   }
   const compose = event.target.closest("[data-compose]")
   if (compose) {
-    state.compose = compose.dataset.compose
+    const next = compose.dataset.compose
+    if (next !== "photo" && next !== "letter") clearDraft()
+    state.compose = next
+    if (state.compose === "photo") state.about = "us"
+    if (state.tab !== "add") {
+      state.tab = "add"
+      state.archive = ""
+      state.tale = { book: "", phase: "wall", index: 0, scenes: [] }
+    }
     render()
     return
   }
+  const yearBtn = event.target.closest("[data-year]")
+  if (yearBtn) {
+    const year = Number(yearBtn.dataset.year)
+    state.openYears[year] = !isYearOpen(year)
+    render()
+    return
+  }
+  const dayBtn = event.target.closest("[data-day]")
+  if (dayBtn) {
+    openDaySheet(dayBtn.dataset.day)
+    return
+  }
+  if (applyFoldToggle(event)) return
   const open = event.target.closest("[data-open]")
   if (open) {
-    state.view = open.dataset.open
+    openEntrySheet(open.dataset.open)
+    return
+  }
+  if (event.target.id === "f-save") return canWrite() ? saveCompose() : null
+  const act = event.target.closest("[data-act]")
+  if (!act) return
+  if (act.dataset.act === "tale-go") {
+    taleGo()
+    return
+  }
+  if (act.dataset.act === "tale-next") {
+    taleNext()
+    return
+  }
+  if (act.dataset.act === "skip-tale") {
+    finishTale()
+    return
+  }
+  if (act.dataset.act === "replay-tale") {
+    beginTale("us", true)
     render()
     return
   }
-  if (event.target.id === "f-save") return saveCompose()
-  const act = event.target.closest("[data-act]")
-  if (!act) return
-  if (act.dataset.act === "back") {
-    state.view = null
+  if (act.dataset.act === "open-yearbook") {
+    state.archive = "year"
+    stopTaleTimer()
+    state.tale = { book: "us", phase: "wall", index: 0, scenes: [] }
     render()
+    return
+  }
+  if (act.dataset.act === "open-dates") {
+    stashForm()
+    state.tab = "us"
+    state.archive = "dates"
+    stopTaleTimer()
+    state.tale = { book: "us", phase: "wall", index: 0, scenes: [] }
+    render()
+    return
+  }
+  if (act.dataset.act === "open-toyou") {
+    state.archive = "toyou"
+    stopTaleTimer()
+    state.tale = { book: "us", phase: "wall", index: 0, scenes: [] }
+    render()
+    return
+  }
+  if (act.dataset.act === "pick-quiet") {
+    stashForm()
+    const id = act.dataset.id
+    if (state.draftDateId === id) {
+      state.draftDateId = ""
+    } else {
+      state.draftDateId = id
+      if (act.dataset.date) state.draftWhen = act.dataset.date
+    }
+    render()
+    return
+  }
+  if (act.dataset.act === "close-archive") {
+    state.archive = ""
+    render()
+    return
+  }
+  if (act.dataset.act === "yearbook-year") {
+    state.yearbookYear = Number(act.dataset.year)
+    render()
+    return
+  }
+  if (act.dataset.act === "save-dates") {
+    if (!canWrite()) return
+    const profile = archiveData()
+    const since = $("a-since")?.value || ""
+    const title = ($("a-title")?.value || "").trim()
+    const date = $("a-date")?.value || ""
+    const isMeet = !!$("a-meet")?.checked
+    const yearly = isMeet ? false : !!$("a-yearly")?.checked
+    const dates = profile.dates.slice()
+    if (title && date) {
+      dates.push({
+        id: uid("d"),
+        title: title || (isMeet ? "下次见面" : "纪念日"),
+        date,
+        yearly,
+        kind: isMeet ? "meet" : "anniversary"
+      })
+    }
+    try {
+      await saveArchive({ togetherSince: since, dates })
+      render()
+    } catch (error) {
+      alert(error.message || "没能记下这个日子")
+    }
+    return
+  }
+  if (act.dataset.act === "remove-date") {
+    if (!canWrite()) return
+    const profile = archiveData()
+    try {
+      await saveArchive({
+        togetherSince: profile.togetherSince,
+        dates: profile.dates.filter((item) => (item.id || item.date) !== act.dataset.id)
+      })
+      render()
+    } catch (error) {
+      alert(error.message || "没能去掉")
+    }
+    return
+  }
+  if (!canWrite() && ["edit-words", "use-backdrop", "clear-backdrop", "pick-bgm", "remove-bgm", "clear-bgm", "delete", "clear-demo", "clear", "save-edit", "demo"].includes(act.dataset.act)) return
+  if (act.dataset.act === "back" || act.dataset.act === "close-sheet") {
+    closeSheet()
+    return
+  }
+  if (act.dataset.act === "use-backdrop") {
+    const tile = state.sheetGallery[albumIndex()]
+    const file = tile && tile.file && tile.file.mime.startsWith("image/") ? tile.file : null
+    if (!file) return alert("这一页不是照片")
+    try {
+      await openBackdropCrop(file)
+    } catch (error) {
+      alert(error.message || "打不开这张照片")
+    }
+    return
+  }
+  if (act.dataset.act === "clear-backdrop") {
+    try {
+      await clearBackdrop()
+      render()
+    } catch (error) {
+      alert(error.message || "还原底色失败")
+    }
+    return
+  }
+  if (act.dataset.act === "pick-bgm") {
+    const input = $("f-bgm")
+    if (!input) return
+    const status = $("bgm-status")
+    if (status) {
+      status.classList.remove("hidden")
+      status.textContent = "可一次选多首。若只看到音乐库是空的，改选「文件」或「下载」。"
+    }
+    input.value = ""
+    input.click()
+    return
+  }
+  if (act.dataset.act === "play-bgm") {
+    try {
+      await selectBgm(act.dataset.id)
+      render()
+    } catch (error) {
+      alert(error.message || "切歌失败")
+    }
+    return
+  }
+  if (act.dataset.act === "remove-bgm") {
+    try {
+      await removeBgmTrack(act.dataset.id)
+      render()
+    } catch (error) {
+      alert(error.message || "去掉这首失败")
+    }
+    return
+  }
+  if (act.dataset.act === "clear-bgm") {
+    try {
+      await clearBgm()
+      render()
+    } catch (error) {
+      alert(error.message || "还原音乐失败")
+    }
     return
   }
   if (act.dataset.act === "delete") {
@@ -401,21 +2886,14 @@ async function onMainClick(event) {
       if (Cloud.on()) await Cloud.remove(target)
       else await deleteEntry(act.dataset.id)
       await loadAll()
-      state.view = null
+      closeSheet()
       render()
     } catch (error) {
       alert(error.message || "删除失败")
     }
     return
   }
-  if (act.dataset.act === "demo") {
-    try {
-      await loadDemo()
-    } catch (error) {
-      alert(error.message || "示例载入失败")
-    }
-    return
-  }
+  if (act.dataset.act === "demo" || act.dataset.act === "clear-demo") return
   if (act.dataset.act === "clear") {
     if (!confirm(Cloud.on() ? "将清空云端全部点滴，所有人都看不到。" : "将清空这台浏览器里的全部点滴。")) return
     try {
@@ -435,39 +2913,109 @@ async function onMainClick(event) {
 
 async function onMainChange(event) {
   const input = event.target
-  if (input.id === "f-chatfile" && input.files?.[0]) {
-    const text = await input.files[0].text()
-    const body = $("f-body")
-    if (body) body.value = (body.value ? `${body.value}\n\n` : "") + text.slice(0, 20000)
-    $("f-picked").textContent = `已读入 ${input.files[0].name}`
+  if (input.id === "a-since") {
+    if (!canWrite()) return
+    try {
+      await saveArchive({ togetherSince: input.value || "", dates: archiveData().dates })
+      render()
+    } catch (error) {
+      alert(error.message || "没能记下见面那天")
+    }
     return
   }
-  if (input.id === "f-files" && input.files?.length) {
-    $("f-picked").textContent = `已选 ${input.files.length} 个文件`
+  if (input.id === "f-bgm" && input.files?.length) {
+    if (!canWrite()) return alert("这本册子现在只能看，换音乐请用可写口令进去")
+    const status = $("bgm-status")
+    const pick = document.querySelector("[data-act='pick-bgm']")
+    const pickLabel = bgmFiles(bgmEntry()).length ? "再加一首" : "放入背景音乐"
+    try {
+      const files = (await filesFromInput(input.files)).filter(isOwnMp3)
+      if (!files.length) return alert("请选 MP3 文件。若在夸克网盘里，请先下载到手机后再选。")
+      if (status) {
+        status.classList.remove("hidden")
+        status.textContent = files.length === 1 ? `正在上传 ${files[0].name}…` : `正在上传 ${files.length} 首…`
+      }
+      if (pick) {
+        pick.disabled = true
+        pick.textContent = "正在上传…"
+      }
+      await saveBgm(files)
+      render()
+    } catch (error) {
+      input.value = ""
+      if (pick) {
+        pick.disabled = false
+        pick.textContent = pickLabel
+      }
+      if (status) {
+        status.classList.remove("hidden")
+        status.textContent = error.message || "背景音乐上传失败"
+      }
+      alert(error.message || "背景音乐上传失败")
+    }
+    return
+  }
+  if (input.id === "f-backdrop" && input.files?.[0]) {
+    if (!canWrite()) return
+    try {
+      const files = await filesFromInput(input.files)
+      input.value = ""
+      await openBackdropCrop(files[0])
+    } catch (error) {
+      input.value = ""
+      alert(error.message || "打不开这张照片")
+    }
+    return
+  }
+  if (input.id === "f-chatfile" && input.files?.[0]) {
+    if (!canWrite()) return
+    const file = input.files[0]
+    const text = await file.text()
+    input.value = ""
+    state.draftBody = [state.draftBody, text].filter(Boolean).join("\n\n").slice(0, BODY_MAX)
+    if (!state.draftTitle) state.draftTitle = file.name.replace(/\.\w+$/, "")
+    render()
+    return
+  }
+  if ((input.id === "f-files" || input.id === "f-camera") && input.files?.length) {
+    addDraftFiles(input.files)
+    input.value = ""
+    render()
   }
 }
 
 async function saveCompose() {
   const type = state.compose
-  const title = $("f-title")?.value.trim() || kindLabel(type)
-  const when = $("f-when")?.value ? new Date($("f-when").value).getTime() : Date.now()
-  const body = $("f-body")?.value.trim() || ""
-  const fileInput = $("f-files")
+  stashForm()
+  const title = (state.draftTitle || "").trim() || kindLabel(type)
+  const when = state.draftWhen ? new Date(`${state.draftWhen}T12:00:00`).getTime() : Date.now()
+  const body = (state.draftBody || "").trim().slice(0, BODY_MAX)
   let files = []
-  if (fileInput?.files?.length) files = await filesFromInput(fileInput.files)
-  if (type === "chat" && !body) return alert("请粘贴要留下的聊天内容")
-  if (type === "note" && !body) return alert("请写一句想记住的话")
-  if ((type === "photo" || type === "video" || type === "letter") && !files.length) {
-    return alert("请先选择文件")
+  if (type === "photo" || type === "letter" || type === "video" || type === "toyou") {
+    files = await filesFromInput(state.draftFiles)
   }
+  if ((type === "photo" || type === "video") && !files.length) {
+    return alert("请先放入照片或视频")
+  }
+  if (type === "letter" && !files.length && !body) {
+    return alert("请先写下这封信，或放入文件")
+  }
+  if ((type === "chat" || type === "note" || type === "toyou") && !body) {
+    return alert(type === "toyou" ? "先写一句想对她说的" : "请先写一点")
+  }
+  const who = type === "photo" || type === "video" ? "us" : "words"
+  const dated = type === "toyou" ? !!state.draftWhen : true
   const entry = {
     id: uid("e"),
     type,
-    title,
+    title: type === "toyou" ? "想你" : title,
     body,
+    who,
+    dated,
+    dateId: type === "toyou" ? (state.draftDateId || "") : "",
     happenedAt: when,
     createdAt: Date.now(),
-    files
+    files: type === "toyou" ? files.slice(0, 9) : files
   }
   const btn = $("f-save")
   if (btn) {
@@ -477,22 +3025,25 @@ async function saveCompose() {
   try {
     const saved = await persistEntry(entry)
     await loadAll()
-    state.tab = "story"
-    state.filter = "all"
-    state.view = saved.id
-    document.querySelectorAll(".tab").forEach((tab) => tab.classList.toggle("on", tab.dataset.tab === "story"))
+    clearDraft()
+    state.tab = "us"
+    state.about = "us"
+    state.archive = type === "toyou" ? "toyou" : ""
+    stopTaleTimer()
+    state.tale = { book: state.tab, phase: "wall", index: 0, scenes: [] }
     render()
+    if (saved && type !== "toyou") openEntrySheet(saved.id)
   } catch (error) {
     alert(error.message || "保存失败")
     if (btn) {
       btn.disabled = false
-      btn.textContent = "收进故事"
+      btn.textContent = "放进册子"
     }
   }
 }
 
 async function runSelfTest() {
-  sessionStorage.setItem("om_ok", "1")
+  rememberGate("heziqing")
   $("gate")?.classList.add("hidden")
   $("app")?.classList.remove("hidden")
   await putEntry({
@@ -509,7 +3060,7 @@ async function runSelfTest() {
   const text = `${ok ? "SELFTEST_OK" : "SELFTEST_FAIL"} entries=${state.entries.length}`
   document.title = text
   document.body.insertAdjacentHTML("afterbegin", `<pre id="selftest-result">${text}</pre>`)
-  switchTab("story")
+  switchTab("us")
 }
 
 async function sampleFile(name, mime) {
@@ -611,10 +3162,8 @@ async function loadDemo() {
     })
   }
   await loadAll()
-  state.tab = "story"
-  state.filter = "all"
+  state.tab = "door"
   state.view = null
-  document.querySelectorAll(".tab").forEach((btn) => btn.classList.toggle("on", btn.dataset.tab === "story"))
   render()
 }
 
@@ -644,9 +3193,10 @@ async function boot() {
     }
     return
   }
-  if (sessionStorage.getItem("om_ok") === "1") {
+  if (gateOpen()) {
     $("gate").classList.add("hidden")
     $("app").classList.remove("hidden")
+    startBgm()
   }
   render()
 }
