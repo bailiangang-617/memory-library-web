@@ -951,6 +951,7 @@ function memoCount(item) {
   if (!item) return null
   const sinceDays = item.sinceDays > 0 ? item.sinceDays : null
   const upcoming = item.daysLeft != null && item.daysLeft > 0
+  const origin = archiveParse(item.date)
   return {
     ...item,
     today: item.daysLeft === 0,
@@ -958,7 +959,10 @@ function memoCount(item) {
     sinceNum: sinceDays != null ? String(sinceDays) : "",
     hasUntil: upcoming,
     untilNum: upcoming ? String(item.daysLeft) : "",
-    pair: sinceDays != null && (upcoming || item.daysLeft === 0)
+    pair: sinceDays != null && (upcoming || item.daysLeft === 0),
+    year: origin ? String(origin.getFullYear()) : "",
+    mdLong: origin ? `${origin.getMonth() + 1}月${origin.getDate()}日` : (item.dateLabel || ""),
+    sortKey: item.date || ""
   }
 }
 
@@ -2013,24 +2017,24 @@ function memoCountHtml(item, mode) {
     if (item.hasSince) return `<p class="memo-num">${escapeHtml(item.sinceNum)}</p><p class="memo-unit">天</p>`
     return `<p class="memo-today is-muted">还没有下次</p>`
   }
-  const cols = []
+  const bits = []
   if (item.hasSince) {
-    cols.push(`<div class="memo-col"><p class="memo-lab">已经</p><p class="memo-num">${escapeHtml(item.sinceNum)}</p><p class="memo-unit">天</p></div>`)
+    bits.push(`<span class="node-metric"><span class="node-lab">已经</span><span class="node-num">${escapeHtml(item.sinceNum)}</span><span class="node-lab">天</span></span>`)
   }
   if (item.today) {
-    cols.push(`<div class="memo-col"><p class="memo-lab">下次</p><p class="memo-today">就是今天</p></div>`)
+    bits.push(`<span class="node-metric on"><span class="node-lab">下次</span><span class="node-num">今天</span></span>`)
   } else if (item.hasUntil) {
-    cols.push(`<div class="memo-col"><p class="memo-lab">还有</p><p class="memo-num">${escapeHtml(item.untilNum)}</p><p class="memo-unit">天</p></div>`)
+    bits.push(`<span class="node-metric"><span class="node-lab">还有</span><span class="node-num">${escapeHtml(item.untilNum)}</span><span class="node-lab">天</span></span>`)
   }
-  if (!cols.length) return `<p class="memo-today is-muted">还没开始数</p>`
-  return `<div class="memo-pair">${cols.join("")}</div>`
+  if (!bits.length) return `<p class="muted">还没开始数</p>`
+  return `<div class="node-metrics">${bits.join("")}</div>`
 }
 
 function renderDates() {
   const profile = archiveData()
   const board = webDateBoard(profile)
   const writable = canWrite()
-  const dates = (board.dates || []).map(memoCount).filter(Boolean)
+  const dates = (board.dates || []).map(memoCount).filter(Boolean).sort((a, b) => String(a.sortKey).localeCompare(String(b.sortKey)))
   const editing = findArchiveDate(state.editDateId)
   $("page-title").textContent = "纪念"
   $("page-sub").textContent = "把各个关键日子收成一枚印记。"
@@ -2057,19 +2061,25 @@ function renderDates() {
     </section>
     <section class="memo-section">
       <div class="memo-section-head">
-        <p class="memo-kicker">纪念日</p>
+        <p class="memo-kicker">时间线</p>
       </div>
-      ${dates.length ? `<div class="memo-grid">${dates.map((item) => `
-        <article class="memo-tile ${item.today ? "is-today" : ""} ${item.pair ? "is-pair" : ""} ${item.id === state.editDateId ? "is-editing" : ""}">
-          <p class="muted">${escapeHtml(item.title || "纪念日")}</p>
-          ${memoCountHtml(item)}
-          <p class="muted">${escapeHtml(item.dateLabel || item.date || "")}${item.nextLabel && item.dateLabel && item.nextLabel !== item.dateLabel ? " · 下次 " + escapeHtml(item.nextLabel) : ""}${item.yearly ? " · 每年" : ""}</p>
-          ${writable && !item.virtual ? `<div class="memo-tile-actions">
-            <button class="link quiet" data-act="edit-date" data-id="${escapeHtml(item.id || item.date)}" type="button">改</button>
-            <button class="link quiet" data-act="remove-date" data-id="${escapeHtml(item.id || item.date)}" type="button">去掉</button>
-          </div>` : item.virtual ? `<p class="muted">见面那天请在上方改</p>` : ""}
+      ${dates.length ? `<div class="rail">${dates.map((item) => `
+        <article class="node ${item.today ? "is-today" : ""} ${item.id === state.editDateId ? "is-editing" : ""}">
+          <div class="node-when">
+            <p class="node-md">${escapeHtml(item.mdLong)}</p>
+            <p class="node-year">${escapeHtml(item.year)}${item.yearly ? " · 每年" : ""}</p>
+          </div>
+          <div class="node-mark"><i class="node-dot"></i></div>
+          <div class="node-card">
+            <p class="node-title">${escapeHtml(item.title || "纪念日")}</p>
+            ${memoCountHtml(item)}
+            ${writable && !item.virtual ? `<div class="node-actions">
+              <button class="link quiet" data-act="edit-date" data-id="${escapeHtml(item.id || item.date)}" type="button">改</button>
+              <button class="link quiet" data-act="remove-date" data-id="${escapeHtml(item.id || item.date)}" type="button">去掉</button>
+            </div>` : ""}
+          </div>
         </article>
-      `).join("")}</div>` : `<p class="muted">生日、在一起的那天，记下来就会倒数。</p>`}
+      `).join("")}</div>` : `<p class="muted">生日、在一起的那天，记下来就会落在这条线上。</p>`}
     </section>
     ${writable ? `
     <section class="card form memo-form">

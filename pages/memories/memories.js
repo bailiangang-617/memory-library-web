@@ -1,6 +1,6 @@
 const store = require('../../utils/store')
 const { DATE_KIND_LABEL } = require('../../utils/models')
-const { toDateInput, normalizeDateInput } = require('../../utils/format')
+const { toDateInput, normalizeDateInput, parseDateOnly } = require('../../utils/format')
 
 const KINDS = [
   { id: 'anniversary', label: DATE_KIND_LABEL.anniversary },
@@ -11,6 +11,7 @@ function countParts(item) {
   if (!item) return null
   const sinceDays = item.sinceDays > 0 ? item.sinceDays : null
   const upcoming = item.daysLeft != null && item.daysLeft > 0
+  const origin = parseDateOnly(item.date)
   return {
     ...item,
     today: item.daysLeft === 0,
@@ -18,7 +19,10 @@ function countParts(item) {
     sinceNum: sinceDays != null ? String(sinceDays) : '',
     hasUntil: upcoming,
     untilNum: upcoming ? String(item.daysLeft) : '',
-    pair: sinceDays != null && (upcoming || item.daysLeft === 0)
+    pair: sinceDays != null && (upcoming || item.daysLeft === 0),
+    year: origin ? String(origin.getFullYear()) : '',
+    mdLong: origin ? `${origin.getMonth() + 1}月${origin.getDate()}日` : (item.dateLabel || ''),
+    sortKey: item.date || ''
   }
 }
 
@@ -50,7 +54,7 @@ Page({
       togetherSince: board.togetherSince,
       togetherDays: board.togetherDays,
       togetherLabel: board.togetherLabel,
-      dates: (board.dates || []).map(countParts).filter(Boolean),
+      dates: (board.dates || []).map(countParts).filter(Boolean).sort((a, b) => String(a.sortKey).localeCompare(String(b.sortKey))),
       today: toDateInput(Date.now()),
       togetherDraft: board.togetherSince
     })
