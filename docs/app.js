@@ -5,7 +5,6 @@ const ACCESS = {
 const DB_NAME = "our-moments-v1"
 
 const KINDS = [
-  { type: "toyou", label: "想你" },
   { type: "photo", label: "照片集" },
   { type: "chat", label: "聊天摘录" },
   { type: "letter", label: "电子信" },
@@ -1231,7 +1230,9 @@ async function filesFromInput(list) {
 function stashForm() {
   if ($("f-title")) state.draftTitle = $("f-title").value
   if ($("f-when")) state.draftWhen = $("f-when").value || ""
+  if ($("t-when")) state.draftWhen = $("t-when").value || ""
   if ($("f-body")) state.draftBody = $("f-body").value || ""
+  if ($("t-body")) state.draftBody = $("t-body").value || ""
 }
 
 function clearDraft() {
@@ -1282,7 +1283,7 @@ function draftPreviewHtml(emptyText) {
 }
 
 function render() {
-  if (state.tab === "add") stashForm()
+  stashForm()
   applyBackdrop()
   applyBgm()
   const titles = {
@@ -2154,42 +2155,52 @@ function renderToyous() {
       <div class="book-head-nav">
         <button class="cover-mark" data-act="close-archive" type="button">回到我们</button>
         <h2 class="cover-name">想你</h2>
-        ${writable ? `<button class="link quiet" data-compose="toyou" type="button">写一句</button>` : `<span></span>`}
+        ${writable ? `<button class="link quiet" data-act="focus-toyou" type="button">写一句</button>` : `<span></span>`}
       </div>
     </section>
-    ${next ? `<button class="card missive-date" data-act="open-dates" type="button"><b>${escapeHtml(next.title)}</b><span>${escapeHtml(next.countdown)} · ${escapeHtml(next.dateLabel)}</span></button>` : `<button class="card missive-date" data-act="open-dates" type="button"><b>纪念日</b><span>还没有记下的日子。生日、在一起那天也可以记在这里。</span></button>`}
-    ${list.length ? list.map((entry) => `
-      <article class="card missive" data-open="${escapeHtml(entry.id)}">
-        ${foldedTextHtml(entry.id, entry.body || "", "missive-body")}
-        ${mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).length ? `<div class="missive-thumbs">${mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).slice(0, 3).map((file) => `<img src="${fileUrl(file)}" alt="" />`).join("")}</div>` : ""}
-        <p class="muted">${escapeHtml(toyousDateLabel(entry))}</p>
-      </article>
-    `).join("") : `<div class="empty"><p>还没有想对你说的话。</p>${writable ? `<button class="btn primary" data-compose="toyou" type="button">写一句</button>` : ""}</div>`}
+    <div class="missive-page">
+      ${writable ? `<section class="card missive-compose">
+        <textarea id="t-body" maxlength="${BODY_MAX}" placeholder="这一刻想对他说的，想写就写。">${escapeHtml(state.draftBody || "")}</textarea>
+        <p id="t-count" class="body-count">${Math.min((state.draftBody || "").length, BODY_MAX)} / ${BODY_MAX}</p>
+        <label class="muted">日子，可空</label>
+        <input id="t-when" class="input" type="date" value="${escapeHtml(state.draftWhen || "")}" />
+        ${quietDates().length ? `<div class="quiet-chips">${quietDates().map((item) => `<button class="chip ${state.draftDateId === item.id ? "on" : ""}" data-act="pick-quiet" data-id="${escapeHtml(item.id)}" data-date="${escapeHtml(item.date || "")}" type="button">${escapeHtml(item.title)}</button>`).join("")}</div>` : ""}
+        <div class="missive-tools">
+          <label class="btn ghost file-btn">${state.draftFiles.length ? "再放入照片" : "放入照片"}<input id="t-files" type="file" accept="image/*" multiple /></label>
+          <button class="btn primary" id="t-save" type="button">放进想你</button>
+        </div>
+        ${draftPreviewHtml("照片可空。最多留几张就好。")}
+      </section>` : ""}
+      ${next ? `<button class="card missive-date" data-act="open-dates" type="button"><b>${escapeHtml(next.title)}</b><span>${escapeHtml(next.countdown)} · ${escapeHtml(next.dateLabel)}</span></button>` : `<button class="card missive-date" data-act="open-dates" type="button"><b>纪念日</b><span>还没有记下的日子。生日、在一起那天也可以记在这里。</span></button>`}
+      ${list.length ? list.map((entry) => `
+        <article class="card missive" data-open="${escapeHtml(entry.id)}">
+          ${foldedTextHtml(entry.id, entry.body || "", "missive-body")}
+          ${mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).length ? `<div class="missive-thumbs">${mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).slice(0, 3).map((file) => `<img src="${fileUrl(file)}" alt="" />`).join("")}</div>` : ""}
+          <p class="muted">${escapeHtml(toyousDateLabel(entry))}</p>
+        </article>
+      `).join("") : `<div class="empty"><p>还没有想对你说的话。</p></div>`}
+    </div>
   `
 }
 
 function renderAdd() {
-  if (state.compose === "video") state.compose = "photo"
+  if (state.compose === "video" || state.compose === "toyou") state.compose = "photo"
   state.about = "us"
   const type = state.compose
   const kinds = KINDS
   const letterAccept = "image/*,.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-  const miss = type === "toyou"
   $("main").innerHTML = `
     <button class="cover-mark" data-tab="us" type="button">回到我们</button>
     <div class="compose-types">
       ${kinds.map((item) => `<button class="btn ${type === item.type ? "primary" : "plain"}" data-compose="${item.type}" type="button">${item.label}</button>`).join("")}
     </div>
     <section class="card form">
-      <p class="muted">${miss ? "不必起标题。可以附上几张照片。日子可空，也可以写给某个纪念日。" : "不必按年份传。这一组就是一集。日子可空。"}</p>
-      ${miss ? "" : `<input id="f-title" class="input" placeholder="${titlePlaceholder(type)}" value="${escapeHtml(state.draftTitle || "")}" />`}
+      <p class="muted">不必按年份传。这一组就是一集，会放到照片墙上。日子可空。</p>
+      <input id="f-title" class="input" placeholder="${titlePlaceholder(type)}" value="${escapeHtml(state.draftTitle || "")}" />
       <label class="muted">日子，可空</label>
       <input id="f-when" class="input" type="date" value="${escapeHtml(state.draftWhen || "")}" />
-      ${miss && quietDates().length ? `<div class="quiet-chips">${quietDates().map((item) => `<button class="chip ${state.draftDateId === item.id ? "on" : ""}" data-act="pick-quiet" data-id="${escapeHtml(item.id)}" data-date="${escapeHtml(item.date || "")}" type="button">${escapeHtml(item.title)}</button>`).join("")}</div>` : ""}
-      ${miss ? `<button class="link quiet" data-act="open-dates" type="button">${quietDates().length ? "管理纪念日" : "先记一个纪念日"}</button>` : ""}
       <textarea id="f-body" maxlength="${BODY_MAX}" placeholder="${bodyPlaceholder(type)}">${escapeHtml(state.draftBody || "")}</textarea>
       <p id="f-count" class="body-count">${Math.min((state.draftBody || "").length, BODY_MAX)} / ${BODY_MAX}</p>
-      ${type === "toyou" ? `<label class="btn ghost file-btn">${state.draftFiles.length ? "再放入照片" : "放入照片"}<input id="f-files" type="file" accept="image/*" multiple /></label>` : ""}
       ${type === "photo" ? `<label class="btn ghost file-btn">${state.draftFiles.length ? "再放入照片或视频" : "放入照片或视频"}<input id="f-files" type="file" accept="image/*,video/*" multiple /></label>` : ""}
       ${type === "chat" ? `<label class="btn ghost file-btn">放入电脑上导出的 txt / html<input id="f-chatfile" type="file" accept=".txt,.html,.htm,text/plain,text/html" /></label>
         <p class="muted">网页也读不到微信。完整记录请先在手机把这一聊「导出到电脑」，再用 WeFlow / 留痕导出文件放到这里。小程序只适合短摘录。</p>` : ""}
@@ -2201,8 +2212,7 @@ function renderAdd() {
       ` : ""}
       ${type === "photo" ? draftPreviewHtml("随便选一组即可，不必按时间顺序。有拍摄时间的会落到那一年。") : ""}
       ${type === "letter" ? draftPreviewHtml("可只写信，也可拍多页手写，或放入 Word、PDF。") : ""}
-      ${type === "toyou" ? draftPreviewHtml("照片可空。最多留几张就好。") : ""}
-      <button class="btn primary" id="f-save" type="button">${miss ? "放进想你" : "放进我们的册子"}</button>
+      <button class="btn primary" id="f-save" type="button">放进我们的册子</button>
     </section>
     <section class="card form">
       <p class="muted">封面背景是屏幕上方一条横幅。选好照片后，会标出这台设备上实际能看见的范围，你再拖框裁好。</p>
@@ -2510,9 +2520,9 @@ function bindEvents() {
     if (event.key === "ArrowRight") stepAlbum(1)
   })
   $("main")?.addEventListener("input", (event) => {
-    if (event.target.id !== "f-body") return
+    if (event.target.id !== "f-body" && event.target.id !== "t-body") return
     const n = Math.min(event.target.value.length, BODY_MAX)
-    const el = $("f-count")
+    const el = $(event.target.id === "t-body" ? "t-count" : "f-count")
     if (el) el.textContent = `${n} / ${BODY_MAX}`
   })
   $("main")?.addEventListener("change", onMainChange)
@@ -2771,6 +2781,16 @@ async function onMainClick(event) {
   const compose = event.target.closest("[data-compose]")
   if (compose) {
     const next = compose.dataset.compose
+    if (next === "toyou") {
+      if (state.archive !== "toyou") clearDraft()
+      state.tab = "us"
+      state.archive = "toyou"
+      stopTaleTimer()
+      state.tale = { book: "us", phase: "wall", index: 0, scenes: [] }
+      render()
+      $("t-body")?.focus()
+      return
+    }
     if (next !== "photo" && next !== "letter") clearDraft()
     state.compose = next
     if (state.compose === "photo") state.about = "us"
@@ -2801,6 +2821,7 @@ async function onMainClick(event) {
     return
   }
   if (event.target.id === "f-save") return canWrite() ? saveCompose() : null
+  if (event.target.id === "t-save") return canWrite() ? saveTovou() : null
   const act = event.target.closest("[data-act]")
   if (!act) return
   if (act.dataset.act === "tale-go") {
@@ -2837,10 +2858,17 @@ async function onMainClick(event) {
     return
   }
   if (act.dataset.act === "open-toyou") {
+    if (state.archive !== "toyou") clearDraft()
+    state.tab = "us"
     state.archive = "toyou"
     stopTaleTimer()
     state.tale = { book: "us", phase: "wall", index: 0, scenes: [] }
     render()
+    return
+  }
+  if (act.dataset.act === "focus-toyou") {
+    $("t-body")?.focus()
+    $("t-body")?.scrollIntoView({ block: "center", behavior: "smooth" })
     return
   }
   if (act.dataset.act === "pick-quiet") {
@@ -3092,15 +3120,56 @@ async function onMainChange(event) {
     render()
     return
   }
-  if ((input.id === "f-files" || input.id === "f-camera") && input.files?.length) {
+  if ((input.id === "f-files" || input.id === "f-camera" || input.id === "t-files") && input.files?.length) {
     addDraftFiles(input.files)
     input.value = ""
     render()
   }
 }
 
+async function saveTovou() {
+  if (!canWrite()) return
+  stashForm()
+  const body = (state.draftBody || "").trim().slice(0, BODY_MAX)
+  if (!body) return alert("先写一句想对她说的")
+  const when = state.draftWhen ? new Date(`${state.draftWhen}T12:00:00`).getTime() : Date.now()
+  const files = (await filesFromInput(state.draftFiles)).slice(0, 9)
+  const btn = $("t-save")
+  if (btn) {
+    btn.disabled = true
+    btn.textContent = Cloud.on() ? "正在上传…" : "正在保存…"
+  }
+  try {
+    await persistEntry({
+      id: uid("e"),
+      type: "toyou",
+      title: "想你",
+      body,
+      who: "words",
+      dated: !!state.draftWhen,
+      dateId: state.draftDateId || "",
+      happenedAt: when,
+      createdAt: Date.now(),
+      files
+    })
+    await loadAll()
+    clearDraft()
+    state.tab = "us"
+    state.archive = "toyou"
+    stopTaleTimer()
+    state.tale = { book: "us", phase: "wall", index: 0, scenes: [] }
+    render()
+  } catch (error) {
+    alert(error.message || "没能放进想你")
+    if (btn) {
+      btn.disabled = false
+      btn.textContent = "放进想你"
+    }
+  }
+}
+
 async function saveCompose() {
-  const type = state.compose
+  const type = state.compose === "toyou" ? "photo" : state.compose
   stashForm()
   const title = (state.draftTitle || "").trim() || kindLabel(type)
   const when = state.draftWhen ? new Date(`${state.draftWhen}T12:00:00`).getTime() : Date.now()

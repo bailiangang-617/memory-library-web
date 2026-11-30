@@ -1,32 +1,56 @@
 <view class="page">
   <view class="page-title">记下</view>
-  <view class="page-sub">把聊天摘录、照片收进「我们的点滴」。读不到微信正在聊的内容。</view>
+  <view class="page-sub">不必按年份传。随便挑一组，这一组就是一集故事。拍摄时间会跟着照片走。</view>
 
   <view class="hero card">
-    <view class="hero-kicker">聊天摘录</view>
-    <view class="hero-title">从聊天文件导入一段对话</view>
-    <view class="hero-desc">请先在电脑版微信导出聊天，或把要留下的那段复制成文件后再选择。不会自动读取正在聊的记录。</view>
-    <view class="btn btn-primary" bindtap="importFromApp">选择 App 导出文件</view>
-    <view wx:if="{{importHint}}" class="hint" bindtap="goMemories">{{importHint}}，去回忆集看看</view>
+    <view class="hero-kicker">一集故事</view>
+    <view class="hero-title">从相册收下这一组</view>
+    <view class="hero-desc">一次最多 {{maxCount}} 张。不用按时间顺序选。有拍摄时间的，会自动落到那一年；没有的，先放在「还没标日子」。</view>
+    <view class="btn btn-primary" bindtap="choosePhotos">从相册精选</view>
   </view>
 
-  <view class="hero card secondary">
-    <view class="hero-kicker">补充配图</view>
-    <view class="hero-title">照片最多 {{maxCount}} 张</view>
-    <view class="hero-desc">记下这一次一起拍的照片。默认压预览图，不必导入整机相册。</view>
-    <view class="btn btn-ghost" bindtap="choosePhotos">从相册精选</view>
+  <view class="hero card secondary" data-type="chat" bindtap="goWrite">
+    <view class="hero-kicker">聊天摘录</view>
+    <view class="hero-title">贴一段对话</view>
+    <view class="hero-desc">小程序读不到微信正在聊的内容。把要留下的几句贴进来，或导入电脑上的 txt / html。</view>
+  </view>
+
+  <view class="hero card secondary quiet" bindtap="goChatHelp">
+    <view class="hero-kicker">完整聊天</view>
+    <view class="hero-title">为什么不能一键导入微信？</view>
+    <view class="hero-desc">手机上的记录才是全的。要先导出到电脑，再放进网页。点这里看路径。</view>
+  </view>
+
+  <view class="hero card secondary" data-type="letter" bindtap="goWrite">
+    <view class="hero-kicker">电子信</view>
+    <view class="hero-title">写一封，或放入 Word / PDF</view>
+    <view class="hero-desc">日子可后补。这一封就是一集。</view>
+  </view>
+
+  <view class="hero card secondary" data-type="note" bindtap="goWrite">
+    <view class="hero-kicker">一句话</view>
+    <view class="hero-title">留下想说的</view>
+    <view class="hero-desc">不一定要写当天。先收下，日子可以空着。</view>
+  </view>
+
+  <view class="hero card secondary quiet">
+    <view class="hero-kicker">从文件导入</view>
+    <view class="hero-title">App 导出、txt 或 html</view>
+    <view class="hero-desc">JSON 回忆集会并进回忆集；文本会当成一集聊天摘录。</view>
+    <view class="btn btn-plain" bindtap="importFromApp">选择文件</view>
+    <view wx:if="{{importHint}}" class="hint" bindtap="goLastEntry">{{importHint}}</view>
   </view>
 
   <view wx:if="{{lastCount}}" class="result">
     <view class="result-head">
-      <view class="result-title">刚刚导入 {{lastCount}} 张</view>
-      <view class="result-link" bindtap="continueImport">继续精选</view>
+      <view class="result-title">刚刚收下 {{lastCount}} 张，已成一集</view>
+      <view class="result-link" bindtap="continueImport">再收一组</view>
     </view>
     <photo-grid photos="{{lastPhotos}}" />
     <view class="actions">
+      <view class="btn btn-primary" bindtap="goNameStory">给这集起名</view>
       <view class="btn btn-ghost" bindtap="goTag">去打标签</view>
-      <view class="btn btn-primary" bindtap="goMemory">做成回忆集</view>
     </view>
-    <view class="link" bindtap="goLibrary">先去照片库看看</view>
+    <view class="link" bindtap="goLibrary">先去故事线看看</view>
   </view>
 </view>
