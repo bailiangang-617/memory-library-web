@@ -1600,6 +1600,171 @@ body.is-tale .film-cap {
   border-top: 1px solid var(--line);
 }
 .date-count-row:first-of-type { border-top: 0; }
+.memo-head {
+  text-align: center;
+  margin: 8px 0 6px;
+}
+.memo-flourish {
+  margin: 0;
+  color: var(--gold);
+  letter-spacing: 0.4em;
+  font-size: 13px;
+}
+.memo-lead {
+  margin: 8px auto 0;
+  max-width: 22em;
+  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  line-height: 1.7;
+}
+.memo-plate {
+  position: relative;
+  width: min(280px, 78vw);
+  height: min(280px, 78vw);
+  margin: 18px auto 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 38%, #fffdfb 0%, var(--surface) 56%, #f3e8f6 100%);
+  box-shadow:
+    0 18px 40px rgba(86, 58, 102, 0.1);
+}
+.memo-ring {
+  position: absolute;
+  inset: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(196, 165, 116, 0.55);
+  pointer-events: none;
+}
+.memo-ring::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  border: 1px dashed rgba(110, 77, 126, 0.22);
+}
+.memo-kicker {
+  position: relative;
+  margin: 0;
+  color: var(--accent);
+  font-size: 11px;
+  letter-spacing: 0.28em;
+}
+.memo-hero {
+  position: relative;
+  margin: 6px 0 0;
+  font-size: 64px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", "SimSun", serif;
+}
+.memo-unit {
+  position: relative;
+  margin: 6px 0 0;
+  color: var(--accent);
+  font-size: 12px;
+  letter-spacing: 0.32em;
+}
+.memo-date,
+.memo-today {
+  position: relative;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+.memo-today {
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", "SimSun", serif;
+}
+.memo-today.is-muted {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.memo-num {
+  margin: 4px 0 0;
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 1;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", "SimSun", serif;
+}
+.memo-edit {
+  display: flex;
+  justify-content: center;
+  margin: 0 0 18px;
+}
+.memo-edit .input {
+  width: min(220px, 70vw);
+  text-align: center;
+}
+.memo-banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  margin: 0 0 18px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #f7eef8 0%, var(--accent-soft) 52%, #ead8f0 100%);
+  border: 1px solid transparent;
+}
+.memo-banner.is-empty {
+  background: var(--surface);
+  border: 1px dashed var(--line);
+}
+.memo-banner-title {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.memo-banner-count {
+  text-align: right;
+  min-width: 88px;
+}
+.memo-banner .memo-num { font-size: 40px; }
+.memo-x {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+}
+.memo-section-head {
+  display: flex;
+  justify-content: space-between;
+  margin: 8px 0 12px;
+}
+.memo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.memo-tile {
+  padding: 16px 14px 14px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  min-height: 150px;
+}
+.memo-tile.is-today {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+.memo-tile .memo-num { font-size: 32px; }
+.memo-form { margin-top: 16px; }
+@media (max-width: 520px) {
+  .memo-hero { font-size: 52px; }
+  .memo-grid { grid-template-columns: 1fr; }
+}
 .year-cover {
   display: block;
   width: 100%;
