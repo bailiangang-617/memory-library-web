@@ -943,9 +943,19 @@ function decorateWebDate(item) {
     kind,
     countdown,
     hint,
+    daysLeft,
+    sinceDays,
     nextLabel: next ? archiveDateLabel(next) : (item.date || ""),
     virtual: item.id === "together"
   }
+}
+
+function memoCount(item) {
+  if (!item) return null
+  if (item.daysLeft === 0) return { ...item, num: "", word: "就是今天", today: true }
+  if (item.daysLeft > 0) return { ...item, num: String(item.daysLeft), word: "天后", today: false }
+  if (item.sinceDays) return { ...item, num: String(item.sinceDays), word: "天", today: false }
+  return { ...item, num: "", word: item.countdown || "", today: false }
 }
 
 function webDateBoard(profile) {
@@ -1225,6 +1235,7 @@ function render() {
   if (!canWrite() && state.tab === "add") state.tab = "us"
   $("app")?.classList.toggle("is-book", state.tab !== "add")
   $("app")?.classList.toggle("is-remember", state.tab === "us")
+  $("app")?.classList.toggle("is-memo", state.tab === "us" && state.archive === "dates")
   document.body.classList.toggle("is-view", !canWrite())
   document.body.classList.toggle("is-tale", state.tab === "us" && (state.tale.phase === "intro" || state.tale.phase === "play"))
   document.querySelectorAll(".tab").forEach((btn) => {
@@ -1993,12 +2004,20 @@ function renderYearbook() {
   `
 }
 
+function memoCountHtml(item) {
+  if (!item) return `<p class="memo-today is-muted">还没有下次</p>`
+  if (item.today) return `<p class="memo-today">就是今天</p>`
+  return `<p class="memo-num">${escapeHtml(item.num || "")}</p><p class="memo-unit">${escapeHtml(item.word || "")}</p>`
+}
+
 function renderDates() {
   const profile = archiveData()
   const board = webDateBoard(profile)
   const writable = canWrite()
+  const meet = memoCount(board.nextMeet)
+  const dates = (board.dates || []).map(memoCount).filter(Boolean)
   $("page-title").textContent = "纪念"
-  $("page-sub").textContent = "见面已经多少天，纪念日还有多少天。"
+  $("page-sub").textContent = "把日子收成一枚印记。"
   $("main").innerHTML = `
     <section class="book-head">
       <div class="book-head-nav">
@@ -2007,32 +2026,43 @@ function renderDates() {
         <span></span>
       </div>
     </section>
-    <section class="card form count-hero">
-      <p class="muted">见面</p>
-      <p class="count-num">${board.togetherLabel ? escapeHtml(board.togetherLabel) : "还没记下见面那天"}</p>
+    <section class="memo-head">
+      <p class="memo-flourish">✦</p>
+      <p class="memo-lead">见面已经多少天，下一次还有几天。只在这里安静地数着。</p>
+    </section>
+    <section class="memo-plate">
+      <i class="memo-ring" aria-hidden="true"></i>
+      <p class="memo-kicker">从见面那天起</p>
+      ${board.togetherDays ? `<p class="memo-hero">${escapeHtml(String(board.togetherDays))}</p><p class="memo-unit">天</p>` : `<p class="memo-today is-muted">还没记下那天</p>`}
+      <p class="memo-date">${escapeHtml(board.togetherSince || "填写或从日历里选")}</p>
+    </section>
+    <section class="memo-edit">
       ${writable ? `<input id="a-since" class="input" type="date" value="${escapeHtml(board.togetherSince)}" />` : `<p class="muted">${escapeHtml(board.togetherSince || "")}</p>`}
     </section>
-    ${board.nextMeet ? `<section class="card form count-hero">
-      <p class="muted">${escapeHtml(board.nextMeet.hint || "见面")}</p>
-      <p class="count-num">${escapeHtml(board.nextMeet.countdown)}</p>
-      <p class="muted">${escapeHtml(board.nextMeet.title || "")} · ${escapeHtml(board.nextMeet.nextLabel || "")}</p>
-      ${writable && !board.nextMeet.virtual ? `<button class="link quiet" data-act="remove-date" data-id="${escapeHtml(board.nextMeet.id || board.nextMeet.date)}" type="button">去掉</button>` : ""}
-    </section>` : `<section class="card form count-hero"><p class="muted">下次见面</p><p class="count-num">还没有下次</p></section>`}
-    <section class="card form">
-      <p class="muted">纪念日</p>
-      ${board.dates.map((item) => `
-        <div class="date-count-row">
-          <div>
-            <p class="muted">${escapeHtml(item.title || "纪念日")}</p>
-            <p class="count-mid">${escapeHtml(item.countdown || "")}</p>
-            <p class="muted">${escapeHtml(item.hint || "")}${item.nextLabel ? " · " + escapeHtml(item.nextLabel) : ""}${item.yearly ? " · 每年" : ""}</p>
-          </div>
+    <section class="memo-banner ${meet ? "" : "is-empty"}">
+      <div>
+        <p class="memo-kicker">${escapeHtml((meet && meet.hint) || "下次见面")}</p>
+        <p class="memo-banner-title">${escapeHtml((meet && meet.title) || "记下下次见面")}</p>
+        <p class="muted">${escapeHtml((meet && (meet.nextLabel || meet.date)) || "这里会开始倒数")}</p>
+      </div>
+      <div class="memo-banner-count">${memoCountHtml(meet)}</div>
+      ${writable && meet && !meet.virtual ? `<button class="link quiet memo-x" data-act="remove-date" data-id="${escapeHtml(meet.id || meet.date)}" type="button">去掉</button>` : ""}
+    </section>
+    <section class="memo-section">
+      <div class="memo-section-head">
+        <p class="memo-kicker">纪念日</p>
+      </div>
+      ${dates.length ? `<div class="memo-grid">${dates.map((item) => `
+        <article class="memo-tile ${item.today ? "is-today" : ""}">
+          <p class="muted">${escapeHtml(item.title || "纪念日")}</p>
+          ${memoCountHtml(item)}
+          <p class="muted">${escapeHtml(item.hint || "")}${item.nextLabel ? " · " + escapeHtml(item.nextLabel) : ""}${item.yearly ? " · 每年" : ""}</p>
           ${writable && !item.virtual ? `<button class="link quiet" data-act="remove-date" data-id="${escapeHtml(item.id || item.date)}" type="button">去掉</button>` : ""}
-        </div>
-      `).join("") || `<p class="muted">生日、在一起的那天，记下来就会倒数。</p>`}
+        </article>
+      `).join("")}</div>` : `<p class="muted">生日、在一起的那天，记下来就会倒数。</p>`}
     </section>
     ${writable ? `
-    <section class="card form">
+    <section class="card form memo-form">
       <label class="muted">记下一日</label>
       <input id="a-title" class="input" placeholder="下次见面，或某个只对你们有意义的日子" />
       <input id="a-date" class="input" type="date" value="${archiveDateLabel(new Date())}" />

@@ -1,37 +1,161 @@
 const store = require('../../utils/store')
+const { DATE_KIND_LABEL } = require('../../utils/models')
+const { toDateInput, normalizeDateInput } = require('../../utils/format')
+
+const KINDS = [
+  { id: 'meet', label: DATE_KIND_LABEL.meet },
+  { id: 'anniversary', label: DATE_KIND_LABEL.anniversary },
+  { id: 'custom', label: DATE_KIND_LABEL.custom }
+]
+
+function countParts(item) {
+  if (!item) return null
+  if (item.daysLeft === 0) return { ...item, num: '', word: '就是今天', today: true }
+  if (item.daysLeft > 0) return { ...item, num: String(item.daysLeft), word: '天后', today: false }
+  if (item.sinceDays) return { ...item, num: String(item.sinceDays), word: '天', today: false }
+  return { ...item, num: '', word: item.countdown || '', today: false }
+}
 
 Page({
   data: {
-    memories: [],
-    photoCount: 0
+    togetherSince: '',
+    togetherDraft: '',
+    togetherDays: null,
+    togetherLabel: '',
+    nextMeet: null,
+    dates: [],
+    today: '',
+    kinds: KINDS,
+    adding: false,
+    draftTitle: '',
+    draftDate: '',
+    draftKind: 'anniversary',
+    draftKindLabel: DATE_KIND_LABEL.anniversary,
+    draftYearly: true
   },
 
   onShow() {
+    this.reload()
+  },
+
+  reload() {
+    const board = store.getDateBoard()
     this.setData({
-      memories: store.listMemories(),
-      photoCount: store.getStats().photoCount
+      togetherSince: board.togetherSince,
+      togetherDays: board.togetherDays,
+      togetherLabel: board.togetherLabel,
+      nextMeet: countParts(board.nextMeet),
+      dates: (board.dates || []).map(countParts).filter(Boolean),
+      today: toDateInput(Date.now()),
+      togetherDraft: board.togetherSince
     })
   },
 
-  createMemory() {
-    if (!this.data.photoCount) {
-      wx.showToast({ title: '请先导入照片', icon: 'none' })
+  onTogetherInput(event) {
+    this.setData({ togetherDraft: event.detail.value, togetherSince: event.detail.value })
+  },
+
+  commitTogether() {
+    const date = normalizeDateInput(this.data.togetherDraft)
+    if (!this.data.togetherDraft || !String(this.data.togetherDraft).trim()) {
+      store.updateProfile({ togetherSince: '' })
+      this.reload()
       return
     }
-    wx.navigateTo({ url: '/pages/memory-edit/memory-edit' })
+    if (!date) {
+      wx.showToast({ title: '请写成 2024-05-20', icon: 'none' })
+      return
+    }
+    store.updateProfile({ togetherSince: date })
+    this.reload()
   },
 
-  openMemory(event) {
+  onTogether(event) {
+    store.updateProfile({ togetherSince: event.detail.value })
+    this.reload()
+  },
+
+  clearTogether() {
+    store.updateProfile({ togetherSince: '' })
+    this.reload()
+  },
+
+  onBanner() {
+    if (this.data.nextMeet && (this.data.nextMeet.id || this.data.nextMeet.date)) return
+    this.openAdd({ currentTarget: { dataset: { kind: 'meet' } } })
+  },
+
+  openAdd(event) {
+    const kind = (event.currentTarget.dataset.kind) || 'anniversary'
+    this.setData({
+      adding: true,
+      draftTitle: '',
+      draftDate: '',
+      draftKind: kind,
+      draftKindLabel: DATE_KIND_LABEL[kind],
+      draftYearly: kind === 'anniversary'
+    })
+  },
+
+  closeAdd() {
+    this.setData({ adding: false })
+  },
+
+  onDraftTitle(event) {
+    this.setData({ draftTitle: event.detail.value })
+  },
+
+  onDraftDate(event) {
+    this.setData({ draftDate: event.detail.value })
+  },
+
+  onDraftDateText(event) {
+    this.setData({ draftDate: event.detail.value })
+  },
+
+  onDraftKind(event) {
+    const kind = event.currentTarget.dataset.kind
+    this.setData({
+      draftKind: kind,
+      draftKindLabel: DATE_KIND_LABEL[kind],
+      draftYearly: kind === 'anniversary'
+    })
+  },
+
+  toggleYearly() {
+    this.setData({ draftYearly: !this.data.draftYearly })
+  },
+
+  saveDate() {
+    const date = normalizeDateInput(this.data.draftDate)
+    if (!date) {
+      wx.showToast({ title: '日子请写成 2024-05-20', icon: 'none' })
+      return
+    }
+    store.addQuietDate({
+      title: this.data.draftTitle || this.data.draftKindLabel,
+      date,
+      kind: this.data.draftKind,
+      yearly: this.data.draftYearly
+    })
+    this.setData({ adding: false })
+    this.reload()
+  },
+
+  removeDate(event) {
     const { id } = event.currentTarget.dataset
-    wx.navigateTo({ url: `/pages/memory-detail/memory-detail?id=${id}` })
+    if (!id || id === 'together') return
+    wx.showModal({
+      title: '去掉这个日子',
+      content: '只是不再倒数，不会删掉故事。',
+      confirmColor: '#C43C2C',
+      success: (res) => {
+        if (!res.confirm) return
+        store.deleteQuietDate(id)
+        this.reload()
+      }
+    })
   },
 
-  goImport() {
-    wx.switchTab({ url: '/pages/import/import' })
-  },
-
-  onEmptyAction() {
-    if (this.data.photoCount) this.createMemory()
-    else this.goImport()
-  }
+  noop() {}
 })
