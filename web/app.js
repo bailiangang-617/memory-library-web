@@ -1245,13 +1245,27 @@ function clearDraft() {
   state.draftDateId = ""
 }
 
-function addDraftFiles(list) {
+function addDraftFiles(list, max) {
   Array.from(list || []).forEach((file) => {
+    if (max != null && state.draftFiles.length >= max) return
     const exists = state.draftFiles.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)
     if (exists) return
     state.draftFiles.push(file)
     state.draftUrls.push(URL.createObjectURL(file))
   })
+}
+
+function momentGridHtml() {
+  const cells = state.draftFiles.slice(0, 9).map((file, i) => `
+    <div class="moment-cell">
+      <img src="${state.draftUrls[i]}" alt="" />
+      <button type="button" data-draft-remove="${i}" aria-label="去掉">×</button>
+    </div>
+  `)
+  if (state.draftFiles.length < 9) {
+    cells.push(`<label class="moment-cell add" aria-label="添加照片">+<input id="t-files" type="file" accept="image/*" multiple /></label>`)
+  }
+  return `<div class="moment-grid">${cells.join("")}</div>`
 }
 
 function removeDraft(index) {
@@ -2162,20 +2176,18 @@ function renderToyous() {
       ${writable ? `<section class="card missive-compose">
         <textarea id="t-body" maxlength="${BODY_MAX}" placeholder="这一刻想对他说的，想写就写。">${escapeHtml(state.draftBody || "")}</textarea>
         <p id="t-count" class="body-count">${Math.min((state.draftBody || "").length, BODY_MAX)} / ${BODY_MAX}</p>
-        <label class="muted">日子，可空</label>
-        <input id="t-when" class="input" type="date" value="${escapeHtml(state.draftWhen || "")}" />
-        ${quietDates().length ? `<div class="quiet-chips">${quietDates().map((item) => `<button class="chip ${state.draftDateId === item.id ? "on" : ""}" data-act="pick-quiet" data-id="${escapeHtml(item.id)}" data-date="${escapeHtml(item.date || "")}" type="button">${escapeHtml(item.title)}</button>`).join("")}</div>` : ""}
-        <div class="missive-tools">
-          <label class="btn ghost file-btn">${state.draftFiles.length ? "再放入照片" : "放入照片"}<input id="t-files" type="file" accept="image/*" multiple /></label>
-          <button class="btn primary" id="t-save" type="button">放进想你</button>
-        </div>
-        ${draftPreviewHtml("照片可空。最多留几张就好。")}
+        ${momentGridHtml()}
+        <label class="moment-date">
+          <span>日子，可空</span>
+          <input id="t-when" class="input" type="date" value="${escapeHtml(state.draftWhen || "")}" />
+        </label>
+        <button class="btn primary" id="t-save" type="button">发表</button>
       </section>` : ""}
-      ${next ? `<button class="card missive-date" data-act="open-dates" type="button"><b>${escapeHtml(next.title)}</b><span>${escapeHtml(next.countdown)} · ${escapeHtml(next.dateLabel)}</span></button>` : `<button class="card missive-date" data-act="open-dates" type="button"><b>纪念日</b><span>还没有记下的日子。生日、在一起那天也可以记在这里。</span></button>`}
+      ${next ? `<button class="card missive-date" data-act="open-dates" type="button"><b>${escapeHtml(next.title)}</b><span>${escapeHtml(next.countdown)} · ${escapeHtml(next.dateLabel)}</span></button>` : ""}
       ${list.length ? list.map((entry) => `
         <article class="card missive" data-open="${escapeHtml(entry.id)}">
           ${foldedTextHtml(entry.id, entry.body || "", "missive-body")}
-          ${mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).length ? `<div class="missive-thumbs">${mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).slice(0, 3).map((file) => `<img src="${fileUrl(file)}" alt="" />`).join("")}</div>` : ""}
+          ${mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).length ? `<div class="moment-grid is-feed">${mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).slice(0, 9).map((file) => `<div class="moment-cell"><img src="${fileUrl(file)}" alt="" /></div>`).join("")}</div>` : ""}
           <p class="muted">${escapeHtml(toyousDateLabel(entry))}</p>
         </article>
       `).join("") : `<div class="empty"><p>还没有想对你说的话。</p></div>`}
@@ -3121,7 +3133,7 @@ async function onMainChange(event) {
     return
   }
   if ((input.id === "f-files" || input.id === "f-camera" || input.id === "t-files") && input.files?.length) {
-    addDraftFiles(input.files)
+    addDraftFiles(input.files, input.id === "t-files" ? 9 : undefined)
     input.value = ""
     render()
   }
@@ -3147,7 +3159,7 @@ async function saveTovou() {
       body,
       who: "words",
       dated: !!state.draftWhen,
-      dateId: state.draftDateId || "",
+      dateId: "",
       happenedAt: when,
       createdAt: Date.now(),
       files
