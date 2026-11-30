@@ -1545,15 +1545,78 @@ body.is-tale .film-cap {
   color: inherit;
   line-height: 1.7;
 }
-.missive-compose .input {
-  margin-top: 4px;
+.moment-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  width: min(100%, 288px);
+  margin: 12px 0 4px;
 }
-.missive-tools {
+.moment-grid.is-feed {
+  margin: 12px 0 8px;
+}
+.moment-cell {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: #f0e8f4;
+}
+.moment-cell img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.moment-cell button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(44, 34, 54, 0.55);
+  color: #fff;
+  font-size: 14px;
+  line-height: 20px;
+  padding: 0;
+}
+.moment-cell.add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: 0;
+  background: #efe8f2;
+  color: #9a7aaa;
+  font-size: 36px;
+  font-weight: 300;
+  line-height: 1;
+  cursor: pointer;
+}
+.moment-cell.add input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.moment-date {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 10px 0 8px;
+  margin: 10px 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.moment-date .input {
+  width: auto;
+  margin: 0;
+  padding: 6px 8px;
+  text-align: right;
+}
+.missive-compose .btn.primary {
+  width: 100%;
 }
 body.is-view .missive-compose,
 body.is-view [data-act="focus-toyou"],
