@@ -111,7 +111,7 @@ Page({
       adding: true,
       draftId: id,
       draftTitle: item.title || '',
-      draftDate: item.date || '',
+      draftDate: normalizeDateInput(item.date) || item.dateLabel || '',
       draftKind: kind,
       draftKindLabel: DATE_KIND_LABEL[kind] || DATE_KIND_LABEL.anniversary,
       draftYearly: !!item.yearly

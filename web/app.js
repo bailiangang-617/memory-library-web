@@ -823,9 +823,21 @@ function archiveDateLabel(value) {
 }
 
 function archiveParse(value) {
-  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(value || "").trim())
+  const match = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/.exec(String(value || "").trim())
+    || /^(\d{4})(\d{2})(\d{2})$/.exec(String(value || "").trim())
   if (!match) return null
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+}
+
+function dateInputValue(value) {
+  const parsed = archiveParse(value)
+  if (parsed) return archiveDateLabel(parsed)
+  return ""
+}
+
+function findArchiveDate(id) {
+  if (!id) return null
+  return (archiveData().dates || []).find((item) => item.id === id || item.date === id) || null
 }
 
 function archiveData() {
@@ -2028,7 +2040,7 @@ function renderDates() {
   const board = webDateBoard(profile)
   const writable = canWrite()
   const dates = (board.dates || []).map(memoCount).filter(Boolean)
-  const editing = (profile.dates || []).find((item) => item.id === state.editDateId) || null
+  const editing = findArchiveDate(state.editDateId)
   $("page-title").textContent = "纪念"
   $("page-sub").textContent = "把各个关键日子收成一枚印记。"
   $("main").innerHTML = `
@@ -2072,7 +2084,7 @@ function renderDates() {
     <section class="card form memo-form">
       <label class="muted">${editing ? "改这个日子" : "记下一日"}</label>
       <input id="a-title" class="input" placeholder="想叫它什么，比如 她的生日、在一起那天" value="${escapeHtml(editing ? editing.title : "")}" />
-      <input id="a-date" class="input" type="date" value="${escapeHtml(editing ? (editing.date || "") : archiveDateLabel(new Date()))}" />
+      <input id="a-date" class="input" type="date" value="${escapeHtml(editing ? (dateInputValue(editing.date) || dateInputValue(editing.dateLabel) || "") : "")}" />
       <label class="check"><input id="a-yearly" type="checkbox" ${editing ? (editing.yearly ? "checked" : "") : "checked"} /> 每年都数这一天</label>
       <div class="row-btns">
         ${editing ? `<button class="btn plain" data-act="cancel-edit-date" type="button">不改了</button>` : ""}
@@ -2815,7 +2827,11 @@ async function onMainClick(event) {
     if (act.dataset.id === "together") return
     state.editDateId = act.dataset.id || ""
     render()
+    const item = findArchiveDate(state.editDateId)
+    const dateEl = $("a-date")
+    if (dateEl) dateEl.value = dateInputValue(item && item.date) || dateInputValue(item && item.dateLabel) || ""
     $("a-title")?.focus()
+    $("a-date")?.scrollIntoView({ block: "center", behavior: "smooth" })
     return
   }
   if (act.dataset.act === "cancel-edit-date") {
@@ -2834,7 +2850,7 @@ async function onMainClick(event) {
     if (title && date) {
       const kind = yearly ? "anniversary" : "custom"
       if (state.editDateId) {
-        dates = dates.map((item) => item.id === state.editDateId
+        dates = dates.map((item) => (item.id === state.editDateId || item.date === state.editDateId)
           ? { ...item, title, date, yearly, kind }
           : item)
         state.editDateId = ""
