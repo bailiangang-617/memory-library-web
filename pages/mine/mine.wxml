@@ -1,32 +1,77 @@
 <view class="page">
+  <view class="kicker">只给你们</view>
   <view class="page-title">{{productName}}</view>
   <view class="page-sub">{{promise}}</view>
 
+  <view wx:if="{{togetherLabel}}" class="hero card" bindtap="goDates">
+    <view class="hero-kicker">我们</view>
+    <view class="hero-title">{{togetherLabel}}</view>
+    <view class="hero-desc">从开始的那一天数到今天。</view>
+  </view>
+  <view wx:else class="hero card" bindtap="goDates">
+    <view class="hero-kicker">我们</view>
+    <view class="hero-title">还没有开始的日子</view>
+    <view class="hero-desc">记下在一起从哪一天起，这里就会安静地数着。</view>
+  </view>
+
+  <view class="card next" bindtap="goDates">
+    <view wx:if="{{nextDate}}">
+      <view class="next-kicker">{{nextDate.title}}</view>
+      <view class="next-title">{{nextDate.countdown}}</view>
+      <view class="next-desc">{{nextDate.dateLabel}}</view>
+    </view>
+    <view wx:else>
+      <view class="next-kicker">纪念日</view>
+      <view class="next-title">还没有记下的日子</view>
+      <view class="next-desc">生日、在一起那天，记下来就会数着。</view>
+    </view>
+  </view>
+
+  <view class="card latest" bindtap="goTovou">
+    <view class="block-title">想你</view>
+    <view wx:if="{{latestTovou}}">
+      <view class="latest-desc">{{latestTovou.excerpt}}</view>
+      <view class="latest-meta">{{latestTovou.timeLabel}}{{latestTovou.dateTitle ? ' · ' + latestTovou.dateTitle : ''}}</view>
+    </view>
+    <view wx:else class="latest-desc">还没有想对她说的话。写一句放在这里。</view>
+  </view>
+
+  <view class="card latest" bindtap="goLatest">
+    <view class="block-title">最近一集</view>
+    <view wx:if="{{latest}}">
+      <view class="latest-type">{{latest.typeLabel}}</view>
+      <view class="latest-title">{{latest.title}}</view>
+      <view wx:if="{{latest.excerpt}}" class="latest-desc">{{latest.excerpt}}</view>
+      <view class="latest-meta">{{latest.timeLabel}}</view>
+    </view>
+    <view wx:else class="latest-desc">故事线还是空的。先记下一段对话或几张照片。</view>
+  </view>
+
+  <view class="card yearbook" bindtap="goYearbook">
+    <image wx:if="{{yearbook && yearbook.coverPath}}" class="year-cover" src="{{yearbook.coverPath}}" mode="aspectFill" />
+    <view class="year-copy">
+      <view class="block-title">这一年我们</view>
+      <view wx:if="{{yearbook}}" class="latest-desc">{{yearbook.yearLabel}} · {{yearbook.photoCount}} 张影像{{yearbook.letterCount ? ' · ' + yearbook.letterCount + ' 封信' : ''}}</view>
+      <view wx:else class="latest-desc">记下一些日子之后，就能翻开这一年。</view>
+    </view>
+  </view>
+
   <view class="stats">
-    <view class="stat card">
+    <view class="stat card" bindtap="goPhotos">
       <view class="num">{{stats.photoCount}}</view>
       <view class="label">影像</view>
     </view>
-    <view class="stat card">
-      <view class="num">{{stats.memoryCount}}</view>
+    <view class="stat card" bindtap="goStory">
+      <view class="num">{{stats.entryCount}}</view>
+      <view class="label">故事</view>
+    </view>
+    <view class="stat card" bindtap="goDates">
+      <view class="num">{{stats.dateCount || 0}}</view>
       <view class="label">纪念</view>
     </view>
-    <view class="stat card">
-      <view class="num">{{stats.tagCount}}</view>
-      <view class="label">标签</view>
-    </view>
-  </view>
-
-  <view class="card block">
-    <view class="block-title">第一期可以做</view>
-    <view wx:for="{{can}}" wx:key="*this" class="line">{{item}}</view>
-  </view>
-
-  <view class="card block">
-    <view class="block-title">第一期不做</view>
-    <view wx:for="{{cannot}}" wx:key="*this" class="line muted">{{item}}</view>
   </view>
 
   <view class="btn btn-ghost" bindtap="goImport">记下新的点滴</view>
+  <view class="btn btn-ghost dates" bindtap="goMemoryList">回忆集</view>
   <view class="btn btn-danger danger" bindtap="clearAll">清空本机故事</view>
 </view>

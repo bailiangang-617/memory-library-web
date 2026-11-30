@@ -299,9 +299,18 @@
   line-height: 1.5;
 }
 
-.tile-del {
+.tile-actions {
+  display: flex;
+  gap: 24rpx;
   margin-top: 16rpx;
-  color: var(--accent);
+}
+
+.tile-actions .link {
+  margin-top: 0;
+}
+
+.tile-del {
+  color: var(--danger);
   font-size: 20rpx;
 }
 

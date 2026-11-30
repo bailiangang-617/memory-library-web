@@ -3,7 +3,6 @@ const { DATE_KIND_LABEL } = require('../../utils/models')
 const { toDateInput, normalizeDateInput } = require('../../utils/format')
 
 const KINDS = [
-  { id: 'meet', label: DATE_KIND_LABEL.meet },
   { id: 'anniversary', label: DATE_KIND_LABEL.anniversary },
   { id: 'custom', label: DATE_KIND_LABEL.custom }
 ]
@@ -29,11 +28,11 @@ Page({
     togetherDraft: '',
     togetherDays: null,
     togetherLabel: '',
-    nextMeet: null,
     dates: [],
     today: '',
     kinds: KINDS,
     adding: false,
+    draftId: '',
     draftTitle: '',
     draftDate: '',
     draftKind: 'anniversary',
@@ -51,7 +50,6 @@ Page({
       togetherSince: board.togetherSince,
       togetherDays: board.togetherDays,
       togetherLabel: board.togetherLabel,
-      nextMeet: countParts(board.nextMeet),
       dates: (board.dates || []).map(countParts).filter(Boolean),
       today: toDateInput(Date.now()),
       togetherDraft: board.togetherSince
@@ -87,25 +85,41 @@ Page({
     this.reload()
   },
 
-  onBanner() {
-    if (this.data.nextMeet && (this.data.nextMeet.id || this.data.nextMeet.date)) return
-    this.openAdd({ currentTarget: { dataset: { kind: 'meet' } } })
-  },
-
   openAdd(event) {
     const kind = (event.currentTarget.dataset.kind) || 'anniversary'
     this.setData({
       adding: true,
+      draftId: '',
       draftTitle: '',
       draftDate: '',
       draftKind: kind,
-      draftKindLabel: DATE_KIND_LABEL[kind],
-      draftYearly: kind === 'anniversary'
+      draftKindLabel: DATE_KIND_LABEL[kind] || DATE_KIND_LABEL.anniversary,
+      draftYearly: kind !== 'custom'
+    })
+  },
+
+  openEdit(event) {
+    const id = event.currentTarget.dataset.id
+    if (!id || id === 'together') {
+      wx.showToast({ title: '见面那天请在上方改', icon: 'none' })
+      return
+    }
+    const item = (this.data.dates || []).find((row) => row.id === id)
+    if (!item) return
+    const kind = item.kind === 'meet' ? (item.yearly ? 'anniversary' : 'custom') : (item.kind || 'anniversary')
+    this.setData({
+      adding: true,
+      draftId: id,
+      draftTitle: item.title || '',
+      draftDate: item.date || '',
+      draftKind: kind,
+      draftKindLabel: DATE_KIND_LABEL[kind] || DATE_KIND_LABEL.anniversary,
+      draftYearly: !!item.yearly
     })
   },
 
   closeAdd() {
-    this.setData({ adding: false })
+    this.setData({ adding: false, draftId: '' })
   },
 
   onDraftTitle(event) {
@@ -139,13 +153,18 @@ Page({
       wx.showToast({ title: '日子请写成 2024-05-20', icon: 'none' })
       return
     }
-    store.addQuietDate({
+    const payload = {
       title: this.data.draftTitle || this.data.draftKindLabel,
       date,
-      kind: this.data.draftKind,
+      kind: this.data.draftKind === 'meet' ? 'anniversary' : this.data.draftKind,
       yearly: this.data.draftYearly
-    })
-    this.setData({ adding: false })
+    }
+    if (this.data.draftId) {
+      store.updateQuietDate(this.data.draftId, payload)
+    } else {
+      store.addQuietDate(payload)
+    }
+    this.setData({ adding: false, draftId: '' })
     this.reload()
   },
 

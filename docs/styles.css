@@ -1762,6 +1762,14 @@ body.is-tale .film-cap {
 .memo-tile.is-pair {
   grid-column: 1 / -1;
 }
+.memo-tile.is-editing {
+  border-color: var(--accent);
+}
+.memo-tile-actions {
+  display: flex;
+  gap: 16px;
+  margin-top: 8px;
+}
 .memo-tile .memo-num { font-size: 32px; }
 .memo-pair {
   display: flex;

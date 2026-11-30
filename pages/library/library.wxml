@@ -1,77 +1,110 @@
 <view class="page library">
   <view class="head">
     <view>
-      <view class="page-title">故事</view>
-      <view class="page-sub">共 {{total}} 张已收下的影像</view>
+      <view class="page-title">{{lane === 'toyou' ? '想你' : '故事'}}</view>
+      <view class="page-sub">{{lane === 'toyou' ? '写给你的话，你也能看见。' : (total ? '一组就是一集。有日子的按时间排，没有的先放在上面。' : '还没有故事。随便收下几张照片或一段对话即可，不必按年份传。')}}</view>
     </view>
-    <view wx:if="{{total}}" class="manage" bindtap="toggleSelectMode">{{selectMode ? '完成' : '管理'}}</view>
   </view>
 
-  <scroll-view wx:if="{{total}}" class="chip-row" scroll-x>
+  <view class="lane-row">
+    <view class="lane {{lane === 'story' ? 'on' : ''}}" data-lane="story" bindtap="onLane">故事</view>
+    <view class="lane {{lane === 'toyou' ? 'on' : ''}}" data-lane="toyou" bindtap="onLane">想你</view>
+  </view>
+
+  <view wx:if="{{lane === 'toyou' && nextDate}}" class="card next" bindtap="goDates">
+    <view class="next-kicker">{{nextDate.title}}</view>
+    <view class="next-title">{{nextDate.countdown}}</view>
+    <view class="next-desc">{{nextDate.dateLabel}}</view>
+  </view>
+  <view wx:elif="{{lane === 'toyou'}}" class="card next quiet" bindtap="goDates">
+    <view class="next-kicker">纪念日</view>
+    <view class="next-title">还没有记下的日子</view>
+    <view class="next-desc">生日、在一起那天，或某个只对你们有意义的日子，都可以挂在想你旁边。</view>
+  </view>
+
+  <scroll-view wx:if="{{lane === 'story' && total}}" class="chip-row" scroll-x>
     <view class="chip {{filterKey === 'all' ? 'active' : ''}}" data-key="all" bindtap="onFilter">全部</view>
-    <view class="chip {{filterKey === 'month' ? 'active' : ''}}" data-key="month" bindtap="onFilter">时间</view>
-    <view class="chip {{filterKey === 'place' ? 'active' : ''}}" data-key="place" bindtap="onFilter">地点</view>
-    <view class="chip {{filterKey === 'people' ? 'active' : ''}}" data-key="people" bindtap="onFilter">人物</view>
-    <view class="chip {{filterKey === 'content' ? 'active' : ''}}" data-key="content" bindtap="onFilter">内容</view>
-    <view class="chip {{filterKey === 'inMemory' ? 'active' : ''}}" data-key="inMemory" bindtap="onFilter">入集</view>
+    <view class="chip {{filterKey === 'words' ? 'active' : ''}}" data-key="words" bindtap="onFilter">聊天与信</view>
+    <view class="chip {{filterKey === 'photo' ? 'active' : ''}}" data-key="photo" bindtap="onFilter">照片</view>
+    <view class="chip {{filterKey === 'memory' ? 'active' : ''}}" data-key="memory" bindtap="onFilter">回忆集</view>
+    <view class="chip {{filterKey === 'undated' ? 'active' : ''}}" data-key="undated" bindtap="onFilter">还没标日子</view>
   </scroll-view>
+  <view wx:if="{{lane === 'story' && filterKey === 'memory'}}" class="link memory-link" bindtap="goMemoryList">打开回忆集</view>
 
   <empty-state
-    wx:if="{{!total}}"
-    title="库还是空的"
-    desc="从相册挑出重要的照片，开始做一本属于自己的回忆库。"
-    action="去导入"
+    wx:if="{{lane === 'story' && !total}}"
+    title="故事线还是空的"
+    desc="随便收下几张照片或一段对话。不必按年份补传，这一组就是一集。"
+    action="去记下"
     bind:action="goImport"
   />
 
-  <block wx:for="{{groups}}" wx:key="key">
-    <view class="month">{{item.label}}</view>
-    <photo-grid
-      photos="{{item.photos}}"
-      select-mode="{{selectMode}}"
-      selected-ids="{{selectedIds}}"
-      bind:select="onPhotoTap"
-    />
+  <empty-state
+    wx:if="{{lane === 'toyou' && !total}}"
+    title="还没有想对你说的话"
+    desc="写一句放在这里。可以附上照片，也可以写给某个纪念日。"
+    action="去写一句"
+    bind:action="goWrite"
+  />
+
+  <block wx:if="{{lane === 'story'}}">
+    <block wx:for="{{groups}}" wx:key="key">
+      <view class="month">{{item.label}}</view>
+      <view
+        wx:for="{{item.items}}"
+        wx:for-item="story"
+        wx:key="id"
+        class="card story"
+        data-source="{{story.source}}"
+        data-id="{{story.sourceId}}"
+        data-type="{{story.type}}"
+        bindtap="openItem"
+      >
+        <image wx:if="{{story.coverPath}}" class="story-cover" src="{{story.coverPath}}" mode="aspectFill" />
+        <view wx:else class="story-cover blank">{{story.typeLabel}}</view>
+        <view class="story-body">
+          <view class="story-type">{{story.typeLabel}}</view>
+          <view class="story-title">{{story.title}}</view>
+          <view wx:if="{{story.excerpt}}" class="story-excerpt">{{story.excerpt}}</view>
+          <view class="story-meta">
+            {{story.timeLabel}}{{story.mediaCount ? ' · ' + story.mediaCount + ' 张' : ''}}
+          </view>
+        </view>
+      </view>
+    </block>
   </block>
 
-  <view wx:if="{{total && !groups.length}}" class="empty">
-    <view class="empty-title">没有符合条件的照片</view>
-    <view class="empty-desc">换一个筛选条件，或先给照片打上标签。</view>
-  </view>
-</view>
-
-<view wx:if="{{selectMode}}" class="batch safe-bottom">
-  <view class="btn btn-ghost" bindtap="onBatchTag">打标签</view>
-  <view class="btn btn-primary" bindtap="onBatchMemory">加入回忆集</view>
-  <view class="btn btn-danger" bindtap="onBatchDelete">删除</view>
-</view>
-
-<view wx:if="{{sheet}}" class="mask" bindtap="closeSheet">
-  <view class="sheet" catchtap="noop">
-    <view class="sheet-title">{{sheetTitle}}</view>
-    <view wx:if="{{sheet === 'month'}}">
-      <view wx:if="{{!monthOptions.length}}" class="sheet-empty">还没有可按时间筛选的照片</view>
+  <block wx:else>
+    <block wx:for="{{groups}}" wx:key="key">
+      <view class="month">{{item.label}}</view>
       <view
-        wx:for="{{monthOptions}}"
-        wx:key="key"
-        class="sheet-item"
-        data-key="{{item.key}}"
-        bindtap="onPickMonth"
-      >{{item.label}}</view>
-    </view>
-    <view wx:if="{{sheet === 'tag'}}">
-      <view wx:if="{{!tagOptions.length}}" class="sheet-empty">还没有这类标签，先到照片详情里添加。</view>
-      <view
-        wx:for="{{tagOptions}}"
+        wx:for="{{item.items}}"
+        wx:for-item="story"
         wx:key="id"
-        class="sheet-item"
-        data-id="{{item.id}}"
-        bindtap="onPickTag"
-      >{{item.name}}</view>
-    </view>
-    <view wx:if="{{sheet === 'inMemory'}}">
-      <view class="sheet-item" data-value="yes" bindtap="onPickInMemory">已加入回忆集</view>
-      <view class="sheet-item" data-value="no" bindtap="onPickInMemory">尚未入集</view>
-    </view>
-  </view>
+        class="card missive"
+        data-source="{{story.source}}"
+        data-id="{{story.sourceId}}"
+        data-type="{{story.type}}"
+        bindtap="openItem"
+      >
+        <view class="missive-body {{story.bodyLong && !openFold[story.id] ? 'clamp' : ''}}">{{story.body || story.excerpt}}</view>
+        <view wx:if="{{story.bodyLong}}" class="fold" catchtap="toggleFold" data-id="{{story.id}}">{{openFold[story.id] ? '收起' : '展开'}}</view>
+        <view wx:if="{{story.photoPaths.length}}" class="thumbs">
+          <image
+            wx:for="{{story.photoPaths}}"
+            wx:for-item="src"
+            wx:key="*this"
+            class="thumb"
+            src="{{src}}"
+            mode="aspectFill"
+          />
+        </view>
+        <view class="story-meta">
+          <text wx:if="{{story.dateTitle}}">写给 · {{story.dateTitle}} · </text>
+          {{story.timeLabel}}
+        </view>
+      </view>
+    </block>
+    <view wx:if="{{total}}" class="btn btn-ghost write" bindtap="goWrite">再写一句</view>
+  </block>
 </view>

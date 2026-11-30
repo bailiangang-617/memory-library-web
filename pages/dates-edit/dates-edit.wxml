@@ -1,0 +1,60 @@
+<view class="page">
+  <view class="page-title">安静的日子</view>
+  <view class="page-sub">只记在一起从哪天开始、下次什么时候见。没有打卡，也没有积分。</view>
+
+  <view class="card block">
+    <view class="block-title">在一起从这一天起</view>
+    <picker mode="date" value="{{togetherSince || today}}" bindchange="onTogether">
+      <view class="row">
+        <view class="k">开始的日子</view>
+        <view class="v">{{togetherSince || '还没记下'}}</view>
+      </view>
+    </picker>
+    <view wx:if="{{togetherSince}}" class="link" bindtap="clearTogether">先不显示在一起天数</view>
+  </view>
+
+  <view class="section-head">
+    <view class="block-title">纪念日</view>
+    <view class="link" bindtap="openAdd">记下一日</view>
+  </view>
+
+  <view wx:if="{{!dates.length}}" class="hint">生日、在一起那天，或某个只对你们有意义的日子，记在这里就好。</view>
+
+  <view wx:for="{{dates}}" wx:key="id" class="card date">
+    <view class="date-main">
+      <view class="date-title">{{item.title}}</view>
+      <view class="date-meta">{{item.kindLabel}} · {{item.date}} · {{item.yearlyLabel}}</view>
+    </view>
+    <view class="link" data-id="{{item.id}}" bindtap="removeDate">去掉</view>
+  </view>
+</view>
+
+<view wx:if="{{adding}}" class="mask" bindtap="closeAdd">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet-head">
+      <view>记下一日</view>
+      <view class="link" bindtap="closeAdd">取消</view>
+    </view>
+    <input class="input" placeholder="想叫它什么" value="{{draftTitle}}" bindinput="onDraftTitle" />
+    <picker mode="date" value="{{draftDate}}" bindchange="onDraftDate">
+      <view class="row">
+        <view class="k">日子</view>
+        <view class="v">{{draftDate}}</view>
+      </view>
+    </picker>
+    <view class="kind-row">
+      <view
+        wx:for="{{kinds}}"
+        wx:key="id"
+        class="chip {{draftKind === item.id ? 'active' : ''}}"
+        data-kind="{{item.id}}"
+        bindtap="onDraftKind"
+      >{{item.label}}</view>
+    </view>
+    <view class="row" bindtap="toggleYearly">
+      <view class="k">每年都提醒</view>
+      <view class="v">{{draftYearly ? '是' : '否'}}</view>
+    </view>
+    <view class="btn btn-primary save" bindtap="saveDate">收下</view>
+  </view>
+</view>

@@ -40,6 +40,7 @@ const state = {
   draftDateId: "",
   archive: "",
   foldOpen: {},
+  editDateId: "",
   tale: { book: "", phase: "wall", index: 0, scenes: [] }
 }
 
@@ -921,15 +922,7 @@ function decorateWebDate(item) {
   const upcoming = daysLeft != null && daysLeft >= 0
   let countdown = ""
   let hint = ""
-  if (kind === "meet") {
-    if (upcoming) {
-      countdown = daysLeft === 0 ? "就是今天" : `还有 ${daysLeft} 天`
-      hint = "距见面"
-    } else if (sinceDays) {
-      countdown = webElapsed(item.date)
-      hint = "从见面那天起"
-    }
-  } else if (item.yearly && upcoming) {
+  if (item.yearly && upcoming) {
     countdown = daysLeft === 0 ? "就是今天" : `还有 ${daysLeft} 天`
     hint = sinceDays ? webElapsed(item.date) : "每年这一天"
   } else if (upcoming) {
@@ -968,14 +961,11 @@ function memoCount(item) {
 
 function webDateBoard(profile) {
   const rows = quietDates().map(decorateWebDate)
-  const meets = rows.filter((item) => item.kind === "meet")
-  const nextMeet = meets.find((item) => item.countdown === "就是今天" || (item.countdown && item.countdown.startsWith("还有"))) || meets[0] || null
   return {
     togetherSince: profile.togetherSince || "",
     togetherDays: daysTogetherSince(profile.togetherSince),
     togetherLabel: webElapsed(profile.togetherSince),
-    nextMeet,
-    dates: rows.filter((item) => item.kind !== "meet")
+    dates: rows
   }
 }
 
@@ -2037,10 +2027,10 @@ function renderDates() {
   const profile = archiveData()
   const board = webDateBoard(profile)
   const writable = canWrite()
-  const meet = memoCount(board.nextMeet)
   const dates = (board.dates || []).map(memoCount).filter(Boolean)
+  const editing = (profile.dates || []).find((item) => item.id === state.editDateId) || null
   $("page-title").textContent = "纪念"
-  $("page-sub").textContent = "把日子收成一枚印记。"
+  $("page-sub").textContent = "把各个关键日子收成一枚印记。"
   $("main").innerHTML = `
     <section class="book-head">
       <div class="book-head-nav">
@@ -2051,7 +2041,7 @@ function renderDates() {
     </section>
     <section class="memo-head">
       <p class="memo-flourish">✦</p>
-      <p class="memo-lead">见面已经多少天，下一次还有几天。只在这里安静地数着。</p>
+      <p class="memo-lead">生日、在一起、只对你们有意义的日子，都记在这里。</p>
     </section>
     <section class="memo-plate">
       <i class="memo-ring" aria-hidden="true"></i>
@@ -2062,36 +2052,32 @@ function renderDates() {
     <section class="memo-edit">
       ${writable ? `<input id="a-since" class="input" type="date" value="${escapeHtml(board.togetherSince)}" />` : `<p class="muted">${escapeHtml(board.togetherSince || "")}</p>`}
     </section>
-    <section class="memo-banner ${meet ? "" : "is-empty"}">
-      <div>
-        <p class="memo-kicker">${escapeHtml((meet && meet.hint) || "下次见面")}</p>
-        <p class="memo-banner-title">${escapeHtml((meet && meet.title) || "记下下次见面")}</p>
-        <p class="muted">${escapeHtml((meet && (meet.nextLabel || meet.date)) || "这里会开始倒数")}</p>
-      </div>
-      <div class="memo-banner-count">${memoCountHtml(meet, "until")}</div>
-      ${writable && meet && !meet.virtual ? `<button class="link quiet memo-x" data-act="remove-date" data-id="${escapeHtml(meet.id || meet.date)}" type="button">去掉</button>` : ""}
-    </section>
     <section class="memo-section">
       <div class="memo-section-head">
         <p class="memo-kicker">纪念日</p>
       </div>
       ${dates.length ? `<div class="memo-grid">${dates.map((item) => `
-        <article class="memo-tile ${item.today ? "is-today" : ""} ${item.pair ? "is-pair" : ""}">
+        <article class="memo-tile ${item.today ? "is-today" : ""} ${item.pair ? "is-pair" : ""} ${item.id === state.editDateId ? "is-editing" : ""}">
           <p class="muted">${escapeHtml(item.title || "纪念日")}</p>
           ${memoCountHtml(item)}
           <p class="muted">${escapeHtml(item.dateLabel || item.date || "")}${item.nextLabel && item.dateLabel && item.nextLabel !== item.dateLabel ? " · 下次 " + escapeHtml(item.nextLabel) : ""}${item.yearly ? " · 每年" : ""}</p>
-          ${writable && !item.virtual ? `<button class="link quiet" data-act="remove-date" data-id="${escapeHtml(item.id || item.date)}" type="button">去掉</button>` : ""}
+          ${writable && !item.virtual ? `<div class="memo-tile-actions">
+            <button class="link quiet" data-act="edit-date" data-id="${escapeHtml(item.id || item.date)}" type="button">改</button>
+            <button class="link quiet" data-act="remove-date" data-id="${escapeHtml(item.id || item.date)}" type="button">去掉</button>
+          </div>` : item.virtual ? `<p class="muted">见面那天请在上方改</p>` : ""}
         </article>
       `).join("")}</div>` : `<p class="muted">生日、在一起的那天，记下来就会倒数。</p>`}
     </section>
     ${writable ? `
     <section class="card form memo-form">
-      <label class="muted">记下一日</label>
-      <input id="a-title" class="input" placeholder="下次见面，或某个只对你们有意义的日子" />
-      <input id="a-date" class="input" type="date" value="${archiveDateLabel(new Date())}" />
-      <label class="check"><input id="a-meet" type="checkbox" /> 这是下次见面</label>
-      <label class="check"><input id="a-yearly" type="checkbox" checked /> 每年都数这一天</label>
-      <button class="btn primary" data-act="save-dates" type="button">收下，开始计时</button>
+      <label class="muted">${editing ? "改这个日子" : "记下一日"}</label>
+      <input id="a-title" class="input" placeholder="想叫它什么，比如 她的生日、在一起那天" value="${escapeHtml(editing ? editing.title : "")}" />
+      <input id="a-date" class="input" type="date" value="${escapeHtml(editing ? (editing.date || "") : archiveDateLabel(new Date()))}" />
+      <label class="check"><input id="a-yearly" type="checkbox" ${editing ? (editing.yearly ? "checked" : "") : "checked"} /> 每年都数这一天</label>
+      <div class="row-btns">
+        ${editing ? `<button class="btn plain" data-act="cancel-edit-date" type="button">不改了</button>` : ""}
+        <button class="btn primary" data-act="save-dates" type="button">${editing ? "改好了" : "收下，开始计时"}</button>
+      </div>
     </section>` : `<p class="muted">这本册子打开后，纪念只能看。</p>`}
   `
 }
@@ -2116,7 +2102,7 @@ function renderToyous() {
         ${writable ? `<button class="link quiet" data-compose="toyou" type="button">写一句</button>` : `<span></span>`}
       </div>
     </section>
-    ${next ? `<button class="card missive-date" data-act="open-dates" type="button"><b>${escapeHtml(next.title)}</b><span>${escapeHtml(next.countdown)} · ${escapeHtml(next.dateLabel)}</span></button>` : `<button class="card missive-date" data-act="open-dates" type="button"><b>纪念日</b><span>还没有记下的日子。下次见面也可以记在这里。</span></button>`}
+    ${next ? `<button class="card missive-date" data-act="open-dates" type="button"><b>${escapeHtml(next.title)}</b><span>${escapeHtml(next.countdown)} · ${escapeHtml(next.dateLabel)}</span></button>` : `<button class="card missive-date" data-act="open-dates" type="button"><b>纪念日</b><span>还没有记下的日子。生日、在一起那天也可以记在这里。</span></button>`}
     ${list.length ? list.map((entry) => `
       <article class="card missive" data-open="${escapeHtml(entry.id)}">
         ${foldedTextHtml(entry.id, entry.body || "", "missive-body")}
@@ -2824,23 +2810,43 @@ async function onMainClick(event) {
     render()
     return
   }
+  if (act.dataset.act === "edit-date") {
+    if (!canWrite()) return
+    if (act.dataset.id === "together") return
+    state.editDateId = act.dataset.id || ""
+    render()
+    $("a-title")?.focus()
+    return
+  }
+  if (act.dataset.act === "cancel-edit-date") {
+    state.editDateId = ""
+    render()
+    return
+  }
   if (act.dataset.act === "save-dates") {
     if (!canWrite()) return
     const profile = archiveData()
     const since = $("a-since")?.value || ""
     const title = ($("a-title")?.value || "").trim()
     const date = $("a-date")?.value || ""
-    const isMeet = !!$("a-meet")?.checked
-    const yearly = isMeet ? false : !!$("a-yearly")?.checked
-    const dates = profile.dates.slice()
+    const yearly = !!$("a-yearly")?.checked
+    let dates = profile.dates.slice()
     if (title && date) {
-      dates.push({
-        id: uid("d"),
-        title: title || (isMeet ? "下次见面" : "纪念日"),
-        date,
-        yearly,
-        kind: isMeet ? "meet" : "anniversary"
-      })
+      const kind = yearly ? "anniversary" : "custom"
+      if (state.editDateId) {
+        dates = dates.map((item) => item.id === state.editDateId
+          ? { ...item, title, date, yearly, kind }
+          : item)
+        state.editDateId = ""
+      } else {
+        dates.push({
+          id: uid("d"),
+          title: title || "纪念日",
+          date,
+          yearly,
+          kind
+        })
+      }
     }
     try {
       await saveArchive({ togetherSince: since, dates })

@@ -2,7 +2,7 @@
   <view class="memo-head">
     <view class="flourish" aria-hidden="true"><text>✦</text></view>
     <view class="page-title">纪念</view>
-    <view class="page-sub">把日子收成一枚印记。见面已经多少天，下一次还有几天。</view>
+    <view class="page-sub">把各个关键日子收成一枚印记。已经多久，下一次还有几天。</view>
   </view>
 
   <view class="plate">
@@ -31,32 +31,13 @@
     <view wx:if="{{togetherSince}}" class="link" bindtap="clearTogether">先不数这一天</view>
   </view>
 
-  <view class="banner {{nextMeet ? '' : 'empty'}}" data-kind="meet" bindtap="onBanner">
-    <view class="banner-copy">
-      <view class="banner-kicker">{{nextMeet.hint || '下次见面'}}</view>
-      <view class="banner-title">{{nextMeet.title || '记下下次见面'}}</view>
-      <view class="banner-meta">{{nextMeet.nextLabel || nextMeet.dateLabel || '这里会开始倒数'}}</view>
-    </view>
-    <view class="banner-count">
-      <block wx:if="{{nextMeet.today}}">
-        <view class="banner-today">就是今天</view>
-      </block>
-      <block wx:elif="{{nextMeet.num}}">
-        <view class="banner-num">{{nextMeet.num}}</view>
-        <view class="banner-unit">{{nextMeet.word}}</view>
-      </block>
-      <view wx:else class="banner-today muted">还没有下次</view>
-    </view>
-    <view wx:if="{{nextMeet && !nextMeet.virtual}}" class="banner-del" data-id="{{nextMeet.id}}" catchtap="removeDate">去掉</view>
-  </view>
-
   <view class="section-head">
     <view class="block-title">纪念日</view>
     <view class="link" bindtap="openAdd" data-kind="anniversary">记下一日</view>
   </view>
   <view wx:if="{{!dates.length}}" class="hint">生日、在一起的那天、只对你们有意义的日子，记下来就会倒数。</view>
   <view class="grid">
-    <view wx:for="{{dates}}" wx:key="id" class="tile {{item.today ? 'is-today' : ''}} {{item.pair ? 'is-pair' : ''}}">
+    <view wx:for="{{dates}}" wx:key="id" class="tile {{item.today ? 'is-today' : ''}} {{item.pair ? 'is-pair' : ''}}" data-id="{{item.id}}" bindtap="openEdit">
       <view class="tile-kicker">{{item.title}}</view>
       <view class="tile-pair">
         <view wx:if="{{item.hasSince}}" class="tile-col">
@@ -75,7 +56,10 @@
         </view>
       </view>
       <view class="tile-meta">{{item.dateLabel}}{{item.nextLabel && item.nextLabel !== item.dateLabel ? ' · 下次 ' + item.nextLabel : ''}}{{item.yearlyLabel ? ' · ' + item.yearlyLabel : ''}}</view>
-      <view wx:if="{{!item.virtual}}" class="tile-del" data-id="{{item.id}}" bindtap="removeDate">去掉</view>
+      <view wx:if="{{!item.virtual}}" class="tile-actions">
+        <view class="link" data-id="{{item.id}}" catchtap="openEdit">改</view>
+        <view class="tile-del" data-id="{{item.id}}" catchtap="removeDate">去掉</view>
+      </view>
     </view>
   </view>
 </view>
@@ -83,10 +67,10 @@
 <view wx:if="{{adding}}" class="mask" bindtap="closeAdd">
   <view class="sheet" catchtap="noop">
     <view class="sheet-head">
-      <view>记下一日</view>
+      <view>{{draftId ? '改这个日子' : '记下一日'}}</view>
       <view class="link" bindtap="closeAdd">取消</view>
     </view>
-    <input class="input" placeholder="想叫它什么，比如 下次见面、她的生日" value="{{draftTitle}}" bindinput="onDraftTitle" />
+    <input class="input" placeholder="想叫它什么，比如 她的生日、在一起那天" value="{{draftTitle}}" bindinput="onDraftTitle" />
     <input
       class="input"
       placeholder="日子，例如 2024-05-20"
@@ -109,6 +93,6 @@
       <view class="k">每年都数这一天</view>
       <view class="v">{{draftYearly ? '是' : '否'}}</view>
     </view>
-    <view class="btn btn-primary save" bindtap="saveDate">收下，开始计时</view>
+    <view class="btn btn-primary save" bindtap="saveDate">{{draftId ? '改好了' : '收下，开始计时'}}</view>
   </view>
 </view>

@@ -1,6 +1,3 @@
 {
-  "navigationBarTitleText": "纪念",
-  "usingComponents": {
-    "empty-state": "/components/empty-state/empty-state"
-  }
+  "navigationBarTitleText": "纪念"
 }
