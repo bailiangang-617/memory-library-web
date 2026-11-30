@@ -18,7 +18,7 @@
     <view class="link" bindtap="openAdd">记下一日</view>
   </view>
 
-  <view wx:if="{{!dates.length}}" class="hint">生日、在一起那天，或某个只对你们有意义的日子，记在这里就好。</view>
+  <view wx:if="{{!dates.length}}" class="hint">生日、在一起那天，或某个只对我们有意义的日子，记在这里就好。</view>
 
   <view wx:for="{{dates}}" wx:key="id" class="card date">
     <view class="date-main">

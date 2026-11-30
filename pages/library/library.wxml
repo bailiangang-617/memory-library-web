@@ -19,7 +19,7 @@
   <view wx:elif="{{lane === 'toyou'}}" class="card next quiet" bindtap="goDates">
     <view class="next-kicker">纪念日</view>
     <view class="next-title">还没有记下的日子</view>
-    <view class="next-desc">生日、在一起那天，或某个只对你们有意义的日子，都可以挂在想你旁边。</view>
+    <view class="next-desc">生日、在一起那天，或某个只对我们有意义的日子，都可以挂在想你旁边。</view>
   </view>
 
   <scroll-view wx:if="{{lane === 'story' && total}}" class="chip-row" scroll-x>
