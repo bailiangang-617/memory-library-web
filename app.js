@@ -2106,7 +2106,7 @@ function renderDates() {
     </section>
     <section class="memo-head">
       <p class="memo-flourish">✦</p>
-      <p class="memo-lead">生日、在一起、只对你们有意义的日子，都记在这里。</p>
+      <p class="memo-lead">生日、在一起、只对我们有意义的日子，都记在这里。</p>
     </section>
     <section class="memo-section">
       <div class="memo-section-head">
