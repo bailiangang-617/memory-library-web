@@ -40,6 +40,8 @@ const state = {
   archive: "",
   foldOpen: {},
   editDateId: "",
+  editTovouId: "",
+  keptFiles: [],
   tale: { book: "", phase: "wall", index: 0, scenes: [] }
 }
 
@@ -54,28 +56,41 @@ function $(id) {
   return document.getElementById(id)
 }
 
+function gateCode() {
+  return String(sessionStorage.getItem("om_ok") || sessionStorage.getItem("om_key") || "").trim().toLowerCase()
+}
+
 function canWrite() {
-  return sessionStorage.getItem("om_role") === "edit"
+  return gateCode() === "heziqing"
 }
 
 function rememberGate(code) {
-  const role = ACCESS[code]
-  sessionStorage.setItem("om_ok", code)
-  sessionStorage.setItem("om_key", code)
-  sessionStorage.setItem("om_role", role)
+  const key = String(code || "").trim().toLowerCase()
+  if (!ACCESS[key] && key !== "1") return
+  const pass = key === "1" ? "heziqing" : key
+  sessionStorage.setItem("om_ok", pass)
+  sessionStorage.setItem("om_key", pass)
+  sessionStorage.setItem("om_role", pass === "heziqing" ? "edit" : "view")
 }
 
 function gateOpen() {
-  const code = String(sessionStorage.getItem("om_ok") || "").trim().toLowerCase()
-  if (code === "1") {
-    rememberGate("heziqing")
-    return true
-  }
-  if (ACCESS[code]) {
-    rememberGate(code)
+  const code = gateCode()
+  if (code === "1" || ACCESS[code]) {
+    rememberGate(code === "1" ? "heziqing" : code)
     return true
   }
   return false
+}
+
+function lockTheBook() {
+  sessionStorage.removeItem("om_ok")
+  sessionStorage.removeItem("om_key")
+  sessionStorage.removeItem("om_role")
+  document.body.classList.remove("is-view", "is-memo", "has-sheet")
+  $("app")?.classList.add("hidden")
+  $("gate")?.classList.remove("hidden")
+  if ($("gate-input")) $("gate-input").value = ""
+  $("gate-error")?.classList.add("hidden")
 }
 
 function uid(prefix) {
@@ -1243,6 +1258,8 @@ function clearDraft() {
   state.draftWhen = ""
   state.draftBody = ""
   state.draftDateId = ""
+  state.editTovouId = ""
+  state.keptFiles = []
 }
 
 function addDraftFiles(list, max) {
@@ -1256,16 +1273,32 @@ function addDraftFiles(list, max) {
 }
 
 function momentGridHtml() {
-  const cells = state.draftFiles.slice(0, 9).map((file, i) => `
+  const kept = state.keptFiles || []
+  const cells = kept.map((file, i) => `
     <div class="moment-cell">
-      <img src="${state.draftUrls[i]}" alt="" />
-      <button type="button" data-draft-remove="${i}" aria-label="去掉">×</button>
+      <img src="${fileUrl(file)}" alt="" />
+      <button type="button" data-act="remove-kept" data-i="${i}" aria-label="去掉">×</button>
     </div>
   `)
-  if (state.draftFiles.length < 9) {
+  state.draftFiles.slice(0, Math.max(0, 9 - kept.length)).forEach((file, i) => {
+    cells.push(`
+      <div class="moment-cell">
+        <img src="${state.draftUrls[i]}" alt="" />
+        <button type="button" data-draft-remove="${i}" aria-label="去掉">×</button>
+      </div>
+    `)
+  })
+  if (kept.length + state.draftFiles.length < 9) {
     cells.push(`<label class="moment-cell add" aria-label="添加照片">+<input id="t-files" type="file" accept="image/*" multiple /></label>`)
   }
   return `<div class="moment-grid">${cells.join("")}</div>`
+}
+
+function toyouPhotosHtml(entry) {
+  const photos = mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).slice(0, 9)
+  if (!photos.length) return ""
+  const cls = photos.length === 1 ? "moment-grid is-feed is-one" : photos.length === 2 ? "moment-grid is-feed is-two" : "moment-grid is-feed"
+  return `<div class="${cls}">${photos.map((file) => `<div class="moment-cell"><img src="${fileUrl(file)}" alt="" /></div>`).join("")}</div>`
 }
 
 function removeDraft(index) {
@@ -1315,6 +1348,8 @@ function render() {
   $("app")?.classList.toggle("is-memo", state.tab === "us" && state.archive === "dates")
   document.body.classList.toggle("is-memo", state.tab === "us" && state.archive === "dates")
   document.body.classList.toggle("is-view", !canWrite())
+  const addTab = document.querySelector('.tab[data-tab="add"]')
+  if (addTab) addTab.hidden = !canWrite()
   document.body.classList.toggle("is-tale", state.tab === "us" && (state.tale.phase === "intro" || state.tale.phase === "play"))
   document.querySelectorAll(".tab").forEach((btn) => {
     const key = btn.dataset.tab
@@ -1357,6 +1392,7 @@ function renderDoor() {
         <h2 class="cover-name">贺紫钦</h2>
         <div class="flourish" aria-hidden="true"><span></span></div>
         <p class="cover-line">花也买过，信也写过。其实很舍不得。</p>
+        <button class="link quiet" data-act="relock" type="button">换口令</button>
       </div>
     </section>
     <div class="doors single">
@@ -2040,7 +2076,7 @@ function renderUs() {
       <div class="book-head-nav">
         <button class="cover-mark" data-tab="door" type="button">封面</button>
         <h2 class="cover-name">我们</h2>
-        ${days.length ? `<button class="link quiet" data-act="replay-tale" type="button">从头看</button>` : `<span></span>`}
+        <button class="link quiet" data-act="relock" type="button">换口令</button>
       </div>
     </section>
     <div class="archive-row">
@@ -2181,14 +2217,21 @@ function renderToyous() {
           <span>日子，可空</span>
           <input id="t-when" class="input" type="date" value="${escapeHtml(state.draftWhen || "")}" />
         </label>
-        <button class="btn primary" id="t-save" type="button">发表</button>
+        <div class="missive-tools">
+          ${state.editTovouId ? `<button class="btn plain" data-act="cancel-edit-toyou" type="button">不改了</button>` : ""}
+          <button class="btn primary" id="t-save" type="button">${state.editTovouId ? "改好了" : "发表"}</button>
+        </div>
       </section>` : ""}
       ${next ? `<button class="card missive-date" data-act="open-dates" type="button"><b>${escapeHtml(next.title)}</b><span>${escapeHtml(next.countdown)} · ${escapeHtml(next.dateLabel)}</span></button>` : ""}
       ${list.length ? list.map((entry) => `
-        <article class="card missive" data-open="${escapeHtml(entry.id)}">
+        <article class="card missive">
           ${foldedTextHtml(entry.id, entry.body || "", "missive-body")}
-          ${mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).length ? `<div class="moment-grid is-feed">${mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).slice(0, 9).map((file) => `<div class="moment-cell"><img src="${fileUrl(file)}" alt="" /></div>`).join("")}</div>` : ""}
+          ${toyouPhotosHtml(entry)}
           <p class="muted">${escapeHtml(toyousDateLabel(entry))}</p>
+          ${writable ? `<div class="missive-actions">
+            <button class="link quiet" data-act="edit-toyou" data-id="${escapeHtml(entry.id)}" type="button">改</button>
+            <button class="link quiet" data-act="delete" data-id="${escapeHtml(entry.id)}" type="button">去掉</button>
+          </div>` : ""}
         </article>
       `).join("") : `<div class="empty"><p>还没有想对你说的话。</p></div>`}
     </div>
@@ -2844,6 +2887,10 @@ async function onMainClick(event) {
     taleNext()
     return
   }
+  if (act.dataset.act === "relock") {
+    lockTheBook()
+    return
+  }
   if (act.dataset.act === "skip-tale") {
     finishTale()
     return
@@ -3133,7 +3180,8 @@ async function onMainChange(event) {
     return
   }
   if ((input.id === "f-files" || input.id === "f-camera" || input.id === "t-files") && input.files?.length) {
-    addDraftFiles(input.files, input.id === "t-files" ? 9 : undefined)
+    const max = input.id === "t-files" ? Math.max(0, 9 - (state.keptFiles || []).length) : undefined
+    addDraftFiles(input.files, max)
     input.value = ""
     render()
   }
@@ -3143,9 +3191,11 @@ async function saveTovou() {
   if (!canWrite()) return
   stashForm()
   const body = (state.draftBody || "").trim().slice(0, BODY_MAX)
-  if (!body) return alert("先写一句想对她说的")
+  const added = await filesFromInput(state.draftFiles)
+  const files = [...(state.keptFiles || []), ...added].slice(0, 9)
+  if (!body && !files.length) return alert("先写一句，或放一张照片")
   const when = state.draftWhen ? new Date(`${state.draftWhen}T12:00:00`).getTime() : Date.now()
-  const files = (await filesFromInput(state.draftFiles)).slice(0, 9)
+  const prev = state.editTovouId ? state.entries.find((item) => item.id === state.editTovouId) : null
   const btn = $("t-save")
   if (btn) {
     btn.disabled = true
@@ -3153,7 +3203,7 @@ async function saveTovou() {
   }
   try {
     await persistEntry({
-      id: uid("e"),
+      id: prev ? prev.id : uid("e"),
       type: "toyou",
       title: "想你",
       body,
@@ -3161,7 +3211,7 @@ async function saveTovou() {
       dated: !!state.draftWhen,
       dateId: "",
       happenedAt: when,
-      createdAt: Date.now(),
+      createdAt: prev ? prev.createdAt : Date.now(),
       files
     })
     await loadAll()
