@@ -30,7 +30,8 @@ const {
   countdownLabel,
   elapsedLabel,
   toDateInput,
-  parseDateOnly
+  parseDateOnly,
+  dateSortTs
 } = require('./format')
 
 const STORAGE_KEY = 'memory_library_v1'
@@ -708,11 +709,9 @@ function listQuietDates() {
       return decorateQuietDate(item, occurrence)
     })
     .sort((a, b) => {
-      const au = a.daysLeft == null || a.daysLeft < 0
-      const bu = b.daysLeft == null || b.daysLeft < 0
-      if (au !== bu) return au ? 1 : -1
-      if (!au && !bu) return (a.daysLeft || 0) - (b.daysLeft || 0)
-      return (b.sinceDays || 0) - (a.sinceDays || 0)
+      const diff = dateSortTs(a.date) - dateSortTs(b.date)
+      if (diff) return diff
+      return String(a.title || '').localeCompare(String(b.title || ''), 'zh')
     })
 }
 

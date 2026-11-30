@@ -1,6 +1,6 @@
 const store = require('../../utils/store')
 const { DATE_KIND_LABEL } = require('../../utils/models')
-const { toDateInput, normalizeDateInput, parseDateOnly } = require('../../utils/format')
+const { toDateInput, normalizeDateInput, parseDateOnly, dateSortTs } = require('../../utils/format')
 
 const KINDS = [
   { id: 'anniversary', label: DATE_KIND_LABEL.anniversary },
@@ -21,9 +21,21 @@ function countParts(item) {
     untilNum: upcoming ? String(item.daysLeft) : '',
     pair: sinceDays != null && (upcoming || item.daysLeft === 0),
     year: origin ? String(origin.getFullYear()) : '',
+    month: origin ? `${origin.getMonth() + 1}月` : '',
+    day: origin ? String(origin.getDate()) : '',
     mdLong: origin ? `${origin.getMonth() + 1}月${origin.getDate()}日` : (item.dateLabel || ''),
-    sortKey: item.date || ''
+    sortTs: dateSortTs(item.date),
+    yearStart: false
   }
+}
+
+function markYearStarts(list) {
+  let last = ''
+  return list.map((item) => {
+    const yearStart = !!(item.year && item.year !== last)
+    last = item.year || last
+    return { ...item, yearStart }
+  })
 }
 
 Page({
@@ -47,7 +59,7 @@ Page({
   reload() {
     const board = store.getDateBoard()
     this.setData({
-      dates: (board.dates || []).map(countParts).filter(Boolean).sort((a, b) => String(a.sortKey).localeCompare(String(b.sortKey))),
+      dates: markYearStarts((board.dates || []).map(countParts).filter(Boolean).sort((a, b) => (a.sortTs - b.sortTs) || String(a.title || '').localeCompare(String(b.title || ''), 'zh'))),
       today: toDateInput(Date.now())
     })
   },

@@ -961,13 +961,21 @@ function memoCount(item) {
     untilNum: upcoming ? String(item.daysLeft) : "",
     pair: sinceDays != null && (upcoming || item.daysLeft === 0),
     year: origin ? String(origin.getFullYear()) : "",
+    month: origin ? `${origin.getMonth() + 1}月` : "",
+    day: origin ? String(origin.getDate()) : "",
     mdLong: origin ? `${origin.getMonth() + 1}月${origin.getDate()}日` : (item.dateLabel || ""),
-    sortKey: item.date || ""
+    sortTs: origin ? origin.getTime() : Number.MAX_SAFE_INTEGER
   }
 }
 
+function compareMemoDate(a, b) {
+  const diff = (a.sortTs || 0) - (b.sortTs || 0)
+  if (diff) return diff
+  return String(a.title || "").localeCompare(String(b.title || ""), "zh")
+}
+
 function webDateBoard(profile) {
-  const rows = quietDates().map(decorateWebDate)
+  const rows = quietDates().map(decorateWebDate).map(memoCount).filter(Boolean).sort(compareMemoDate)
   return {
     togetherSince: profile.togetherSince || "",
     togetherDays: daysTogetherSince(profile.togetherSince),
@@ -2035,7 +2043,7 @@ function renderDates() {
   const profile = archiveData()
   const board = webDateBoard(profile)
   const writable = canWrite()
-  const dates = (board.dates || []).map(memoCount).filter(Boolean).sort((a, b) => String(a.sortKey).localeCompare(String(b.sortKey)))
+  const dates = (board.dates || []).slice().sort(compareMemoDate)
   const editing = findArchiveDate(state.editDateId)
   $("page-title").textContent = "纪念"
   $("page-sub").textContent = "把各个关键日子收成一枚印记。"
