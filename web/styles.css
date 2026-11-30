@@ -159,7 +159,7 @@ textarea { min-height: 88px; resize: vertical; }
 #gate-btn { width: 100%; margin-top: 12px; }
 .error { color: var(--danger); font-size: 13px; }
 
-.app { min-height: 100vh; padding: 20px 16px 88px; }
+.app { min-height: 100vh; padding: 20px 16px 108px; }
 .app.is-book .top { display: none; }
 .app.is-remember {
   display: flex;
@@ -172,10 +172,7 @@ textarea { min-height: 88px; resize: vertical; }
   display: flex;
   flex-direction: column;
   min-height: calc(100dvh - 6px);
-  padding-bottom: calc(56px + env(safe-area-inset-bottom));
-}
-body.is-view .app.is-remember main {
-  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  padding-bottom: calc(76px + env(safe-area-inset-bottom));
 }
 .app.is-remember .book-head {
   flex: 0 0 auto;
@@ -367,28 +364,45 @@ body.has-backdrop .cover-line {
   z-index: 20;
   display: flex;
   justify-content: space-around;
-  background: rgba(255, 250, 253, 0.92);
+  gap: 8px;
+  background: rgba(255, 250, 253, 0.96);
   border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
   backdrop-filter: blur(10px);
 }
 .app.is-book .tabbar {
-  background: linear-gradient(180deg, transparent, rgba(243, 238, 246, 0.88));
-  border-top: 0;
-  backdrop-filter: none;
+  background: rgba(243, 238, 246, 0.96);
+  border-top: 1px solid var(--line);
+  backdrop-filter: blur(10px);
 }
 .tab {
   flex: 1;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  padding: 12px 8px;
-  letter-spacing: 0.12em;
-  font-size: 13px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  min-height: 44px;
+  padding: 10px 8px;
+  letter-spacing: 0.14em;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(86, 58, 102, 0.06);
 }
-.app.is-book .tab { color: rgba(138, 122, 150, 0.62); font-weight: 400; }
-.tab.on { color: var(--accent); font-weight: 600; }
-.app.is-book .tab.on { color: var(--accent); }
+.app.is-book .tab {
+  color: var(--ink);
+  font-weight: 600;
+  background: rgba(255, 250, 253, 0.94);
+}
+.tab.on {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+.app.is-book .tab.on {
+  color: #fff;
+  background: var(--accent);
+}
 body.is-view .tab[data-tab="add"] { display: none !important; }
 body.is-view .node-actions,
 body.is-view .memo-form,
@@ -415,7 +429,7 @@ body.is-view [data-act="clear-bgm"] {
 .bgm-dock {
   position: fixed;
   left: 10px;
-  bottom: calc(58px + env(safe-area-inset-bottom));
+  bottom: calc(72px + env(safe-area-inset-bottom));
   z-index: 22;
   display: flex;
   align-items: center;
@@ -1543,7 +1557,11 @@ body.is-tale .film-cap {
   color: #fff;
 }
 .missive-page {
-  padding: 0 16px 16px;
+  padding: 12px 16px 16px;
+}
+.missive-time {
+  margin: 8px 0 0;
+  font-size: 12px;
 }
 .missive-compose {
   padding: 16px;
@@ -2076,7 +2094,6 @@ body.has-backdrop .rail-board {
   margin-top: 10px;
 }
 .memo-form { margin: 16px; }
-.memo-readonly { margin: 8px 16px 16px; }
 @media (max-width: 520px) {
   .rail-board { padding: 14px 10px 4px 8px; }
 }

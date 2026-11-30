@@ -807,11 +807,7 @@ function bookEntries() {
 function toyousEntries() {
   return state.entries
     .filter(isTovou)
-    .sort((a, b) => {
-      if (a.dated === false && b.dated !== false) return -1
-      if (a.dated !== false && b.dated === false) return 1
-      return (b.happenedAt || 0) - (a.happenedAt || 0)
-    })
+    .sort((a, b) => (b.createdAt || b.happenedAt || 0) - (a.createdAt || a.happenedAt || 0))
 }
 
 function quietDates() {
@@ -831,6 +827,20 @@ function archiveDateLabel(value) {
   const date = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(date.getTime())) return ""
   return `${date.getFullYear()}-${archivePad(date.getMonth() + 1)}-${archivePad(date.getDate())}`
+}
+
+function postedAtLabel(entry) {
+  const stamp = Number(entry?.createdAt || entry?.happenedAt || 0)
+  const date = new Date(stamp)
+  if (!stamp || Number.isNaN(date.getTime())) return ""
+  const now = new Date()
+  const hm = `${archivePad(date.getHours())}:${archivePad(date.getMinutes())}`
+  const md = `${date.getMonth() + 1}月${date.getDate()}日`
+  if (date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()) {
+    return `今天 ${hm}`
+  }
+  if (date.getFullYear() === now.getFullYear()) return `${md} ${hm}`
+  return `${date.getFullYear()}年${md} ${hm}`
 }
 
 function archiveParse(value) {
@@ -2184,30 +2194,20 @@ function renderDates() {
         ${editing ? `<button class="btn plain" data-act="cancel-edit-date" type="button">不改了</button>` : ""}
         <button class="btn primary" data-act="save-dates" type="button">${editing ? "改好了" : "收下，开始计时"}</button>
       </div>
-    </section>` : `<p class="muted memo-readonly">这本册子打开后，纪念只能看。</p>`}
+    </section>` : ""}
   `
 }
 
 function toyousDateLabel(entry) {
-  if (entry.dateId && quietTitle(entry.dateId)) return `写给 · ${quietTitle(entry.dateId)}`
-  if (entry.dated === false) return "还没标日子"
-  return archiveDateLabel(entry.happenedAt)
+  return postedAtLabel(entry)
 }
 
 function renderToyous() {
   const list = toyousEntries()
-  const next = nextQuietDate(archiveData())
   const writable = canWrite()
   $("page-title").textContent = "想你"
   $("page-sub").textContent = "写给你的话，你也能看见。"
   $("main").innerHTML = `
-    <section class="book-head">
-      <div class="book-head-nav">
-        <button class="cover-mark" data-act="close-archive" type="button">回到我们</button>
-        <h2 class="cover-name">想你</h2>
-        ${writable ? `<button class="link quiet" data-act="focus-toyou" type="button">写一句</button>` : `<span></span>`}
-      </div>
-    </section>
     <div class="missive-page">
       ${writable ? `<section class="card missive-compose">
         <textarea id="t-body" maxlength="${BODY_MAX}" placeholder="这一刻想对他说的，想写就写。">${escapeHtml(state.draftBody || "")}</textarea>
@@ -2222,12 +2222,11 @@ function renderToyous() {
           <button class="btn primary" id="t-save" type="button">${state.editTovouId ? "改好了" : "发表"}</button>
         </div>
       </section>` : ""}
-      ${next ? `<button class="card missive-date" data-act="open-dates" type="button"><b>${escapeHtml(next.title)}</b><span>${escapeHtml(next.countdown)} · ${escapeHtml(next.dateLabel)}</span></button>` : ""}
       ${list.length ? list.map((entry) => `
         <article class="card missive">
           ${foldedTextHtml(entry.id, entry.body || "", "missive-body")}
           ${toyouPhotosHtml(entry)}
-          <p class="muted">${escapeHtml(toyousDateLabel(entry))}</p>
+          <p class="muted missive-time">${escapeHtml(toyousDateLabel(entry))}</p>
           ${writable ? `<div class="missive-actions">
             <button class="link quiet" data-act="edit-toyou" data-id="${escapeHtml(entry.id)}" type="button">改</button>
             <button class="link quiet" data-act="delete" data-id="${escapeHtml(entry.id)}" type="button">去掉</button>
