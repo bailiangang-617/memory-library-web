@@ -26,9 +26,13 @@
           <view class="node-dot"></view>
         </view>
         <view class="node-card">
+          <view class="node-corner tl"></view>
+          <view class="node-corner br"></view>
           <view class="node-seal">
+            <text class="node-spark">✦</text>
             <text class="node-mo">{{item.month}}</text>
-            <text class="node-da">{{item.day}}</text>
+            <view class="node-da-wrap"><text class="node-da">{{item.day}}</text></view>
+            <text class="node-spark">✦</text>
           </view>
           <view class="node-body">
             <view class="node-title-row">
@@ -36,6 +40,7 @@
               <view wx:if="{{item.today}}" class="node-ribbon">今天</view>
               <view wx:elif="{{item.yearly}}" class="node-tag">每年</view>
             </view>
+            <view class="node-rule"></view>
             <view class="node-metrics">
               <view wx:if="{{item.hasSince}}" class="node-metric">
                 <text class="node-lab">已经</text>
