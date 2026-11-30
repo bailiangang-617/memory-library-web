@@ -159,7 +159,7 @@ textarea { min-height: 88px; resize: vertical; }
 #gate-btn { width: 100%; margin-top: 12px; }
 .error { color: var(--danger); font-size: 13px; }
 
-.app { min-height: 100vh; padding: 20px 16px 108px; }
+.app { min-height: 100vh; padding: 20px 16px 88px; }
 .app.is-book .top { display: none; }
 .app.is-remember {
   display: flex;
@@ -172,7 +172,7 @@ textarea { min-height: 88px; resize: vertical; }
   display: flex;
   flex-direction: column;
   min-height: calc(100dvh - 6px);
-  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  padding-bottom: calc(64px + env(safe-area-inset-bottom));
 }
 .app.is-remember .book-head {
   flex: 0 0 auto;
@@ -364,44 +364,79 @@ body.has-backdrop .cover-line {
   z-index: 20;
   display: flex;
   justify-content: space-around;
-  gap: 8px;
-  background: rgba(255, 250, 253, 0.96);
-  border-top: 1px solid var(--line);
-  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
-  backdrop-filter: blur(10px);
+  gap: 0;
+  border-top: 0;
+  padding: 14px 10px calc(8px + env(safe-area-inset-bottom));
+  background:
+    linear-gradient(180deg, rgba(243, 238, 246, 0) 0%, rgba(255, 250, 253, 0.55) 32%, rgba(255, 250, 253, 0.92) 100%);
+  backdrop-filter: blur(12px);
 }
 .app.is-book .tabbar {
-  background: rgba(243, 238, 246, 0.96);
-  border-top: 1px solid var(--line);
-  backdrop-filter: blur(10px);
+  background:
+    linear-gradient(180deg, rgba(243, 238, 246, 0) 0%, rgba(243, 238, 246, 0.42) 28%, rgba(255, 250, 253, 0.88) 100%);
+  border-top: 0;
+  backdrop-filter: blur(12px);
+}
+.tabbar-flourish {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.tabbar-flourish::before,
+.tabbar-flourish::after {
+  content: "";
+  width: 52px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+}
+.tabbar-flourish i {
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--gold);
+  transform: rotate(45deg);
+  background: rgba(255, 250, 253, 0.9);
 }
 .tab {
+  position: relative;
   flex: 1;
-  border: 1px solid var(--line);
-  background: #fff;
-  color: var(--ink);
-  min-height: 44px;
-  padding: 10px 8px;
-  letter-spacing: 0.14em;
-  font-size: 16px;
-  font-weight: 600;
-  border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(86, 58, 102, 0.06);
+  border: 0;
+  background: none;
+  color: var(--muted);
+  min-height: 0;
+  padding: 8px 6px 4px;
+  letter-spacing: 0.22em;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
 }
 .app.is-book .tab {
-  color: var(--ink);
-  font-weight: 600;
-  background: rgba(255, 250, 253, 0.94);
+  color: rgba(138, 122, 150, 0.78);
+  font-weight: 500;
+  background: none;
 }
 .tab.on {
-  color: #fff;
-  background: var(--accent);
-  border-color: var(--accent);
-  font-weight: 700;
+  color: var(--accent);
+  background: none;
+  font-weight: 600;
 }
 .app.is-book .tab.on {
-  color: #fff;
-  background: var(--accent);
+  color: var(--accent);
+  background: none;
+}
+.tab.on::after {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 5px;
+  margin: 5px auto 0;
+  border: 1px solid var(--gold);
+  transform: rotate(45deg);
 }
 body.is-view .tab[data-tab="add"] { display: none !important; }
 body.is-view .node-actions,
@@ -429,7 +464,7 @@ body.is-view [data-act="clear-bgm"] {
 .bgm-dock {
   position: fixed;
   left: 10px;
-  bottom: calc(72px + env(safe-area-inset-bottom));
+  bottom: calc(58px + env(safe-area-inset-bottom));
   z-index: 22;
   display: flex;
   align-items: center;
