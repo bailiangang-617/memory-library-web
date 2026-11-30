@@ -999,15 +999,20 @@ function memoNodeHtml(item, writable) {
     <article class="node ${item.today ? "is-today" : ""} ${item.id === state.editDateId ? "is-editing" : ""}">
       <div class="node-mark"><i class="node-dot"></i></div>
       <div class="node-card">
+        <i class="node-corner tl" aria-hidden="true"></i>
+        <i class="node-corner br" aria-hidden="true"></i>
         <div class="node-seal">
+          <span class="node-spark">✦</span>
           <span class="node-mo">${escapeHtml(item.month || "")}</span>
-          <span class="node-da">${escapeHtml(item.day || "")}</span>
+          <span class="node-da-wrap"><span class="node-da">${escapeHtml(item.day || "")}</span></span>
+          <span class="node-spark">✦</span>
         </div>
         <div class="node-body">
           <div class="node-title-row">
             <p class="node-title">${escapeHtml(item.title || "纪念日")}</p>
             ${tag}
           </div>
+          <div class="node-rule" aria-hidden="true"></div>
           ${memoCountHtml(item)}
           ${writable && !item.virtual ? `<div class="node-actions">
             <button class="link quiet" data-act="edit-date" data-id="${escapeHtml(item.id || item.date)}" type="button">改</button>
