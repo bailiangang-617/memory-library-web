@@ -1529,6 +1529,37 @@ body.is-tale .film-cap {
   border-color: var(--accent);
   color: #fff;
 }
+.missive-page {
+  padding: 0 16px 16px;
+}
+.missive-compose {
+  padding: 16px;
+  margin: 0 0 12px;
+}
+.missive-compose textarea {
+  width: 100%;
+  min-height: 120px;
+  border: 0;
+  resize: vertical;
+  background: transparent;
+  color: inherit;
+  line-height: 1.7;
+}
+.missive-compose .input {
+  margin-top: 4px;
+}
+.missive-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 8px;
+}
+body.is-view .missive-compose,
+body.is-view [data-act="focus-toyou"],
+body.is-view #t-save {
+  display: none !important;
+}
 .missive,
 .missive-date {
   display: block;
