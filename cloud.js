@@ -5,12 +5,18 @@ const Cloud = {
   },
 
   key() {
-    const stored = sessionStorage.getItem("om_key")
+    const stored = String(sessionStorage.getItem("om_key") || sessionStorage.getItem("om_ok") || "").trim().toLowerCase()
     if (stored === "hzq" || stored === "heziqing") return stored
-    return "heziqing"
+    return ""
   },
 
   async call(action, payload) {
+    const write = action !== "list"
+    const key = this.key()
+    if (write && key !== "heziqing") {
+      throw new Error("这本册子只能看")
+    }
+    const sendKey = key || "hzq"
     const send = async (key) => {
       const res = await fetch(window.CLOUD.functionUrl, {
         method: "POST",
@@ -32,8 +38,8 @@ const Cloud = {
     }
     let pack
     try {
-      pack = await send(this.key())
-      if (this.key() === "hzq" && action === "list" && (!pack.res.ok || pack.data.ok === false)) {
+      pack = await send(sendKey)
+      if (sendKey === "hzq" && action === "list" && (!pack.res.ok || pack.data.ok === false)) {
         pack = await send("heziqing")
       }
     } catch (error) {

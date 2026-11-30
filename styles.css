@@ -389,14 +389,27 @@ body.has-backdrop .cover-line {
 .app.is-book .tab { color: rgba(138, 122, 150, 0.62); font-weight: 400; }
 .tab.on { color: var(--accent); font-weight: 600; }
 .app.is-book .tab.on { color: var(--accent); }
-body.is-view .tab[data-tab="add"] { display: none; }
+body.is-view .tab[data-tab="add"] { display: none !important; }
 body.is-view .node-actions,
 body.is-view .memo-form,
+body.is-view .missive-compose,
+body.is-view .missive-actions,
+body.is-view .compose-types,
+body.is-view .file-btn,
 body.is-view [data-act="edit-date"],
 body.is-view [data-act="remove-date"],
 body.is-view [data-act="save-dates"],
 body.is-view [data-act="focus-add-date"],
-body.is-view [data-act="cancel-edit-date"] {
+body.is-view [data-act="cancel-edit-date"],
+body.is-view [data-act="focus-toyou"],
+body.is-view [data-act="edit-toyou"],
+body.is-view [data-act="edit-words"],
+body.is-view [data-act="delete"],
+body.is-view [data-act="use-backdrop"],
+body.is-view [data-act="clear-backdrop"],
+body.is-view [data-act="pick-bgm"],
+body.is-view [data-act="remove-bgm"],
+body.is-view [data-act="clear-bgm"] {
   display: none !important;
 }
 .bgm-dock {
