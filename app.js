@@ -41,6 +41,7 @@ const state = {
   foldOpen: {},
   editDateId: "",
   editTovouId: "",
+  draftToyouTitle: "",
   keptFiles: [],
   tale: { book: "", phase: "wall", index: 0, scenes: [] }
 }
@@ -1452,6 +1453,7 @@ function stashForm() {
   if ($("t-when")) state.draftWhen = $("t-when").value || ""
   if ($("f-body")) state.draftBody = $("f-body").value || ""
   if ($("t-body")) state.draftBody = $("t-body").value || ""
+  if ($("t-title")) state.draftToyouTitle = $("t-title").value
 }
 
 function clearDraft() {
@@ -1463,6 +1465,7 @@ function clearDraft() {
   state.draftBody = ""
   state.draftDateId = ""
   state.editTovouId = ""
+  state.draftToyouTitle = ""
   state.keptFiles = []
 }
 
@@ -2496,6 +2499,8 @@ function toyousDateLabel(entry) {
   return postedAtLabel(entry)
 }
 
+const TOYOU_TITLE_MAX = 20
+
 function renderToyous() {
   const list = toyousEntries()
   const writable = canWrite()
@@ -2504,6 +2509,7 @@ function renderToyous() {
   $("main").innerHTML = `
     <div class="missive-page">
       ${writable ? `<section class="card missive-compose">
+        <input id="t-title" class="input missive-title-input" maxlength="${TOYOU_TITLE_MAX}" placeholder="给这一篇起个小标题（可以不写）" value="${escapeHtml(state.draftToyouTitle || "")}" />
         <textarea id="t-body" maxlength="${BODY_MAX}" placeholder="这一刻想对他说的，想写就写。">${escapeHtml(state.draftBody || "")}</textarea>
         <p id="t-count" class="body-count">${Math.min((state.draftBody || "").length, BODY_MAX)} / ${BODY_MAX}</p>
         ${momentGridHtml()}
@@ -2514,6 +2520,7 @@ function renderToyous() {
       </section>` : ""}
       ${list.length ? list.map((entry) => `
         <article class="card missive">
+          ${editTitleValue(entry) ? `<h3 class="missive-title">${escapeHtml(editTitleValue(entry))}</h3>` : ""}
           ${foldedTextHtml(entry.id, entry.body || "", "missive-body")}
           ${toyouPhotosHtml(entry)}
           <p class="muted missive-time">${escapeHtml(toyousDateLabel(entry))}</p>
@@ -3254,6 +3261,31 @@ async function onMainClick(event) {
     render()
     return
   }
+  if (act.dataset.act === "edit-toyou") {
+    const entry = state.entries.find((item) => item.id === act.dataset.id)
+    if (!entry) return
+    stashForm()
+    clearDraft()
+    state.editTovouId = entry.id
+    state.draftBody = entry.body || ""
+    state.draftToyouTitle = editTitleValue(entry)
+    state.keptFiles = mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).slice(0, 9)
+    render()
+    $("t-title")?.focus()
+    $("t-title")?.scrollIntoView({ block: "center", behavior: "smooth" })
+    return
+  }
+  if (act.dataset.act === "cancel-edit-toyou") {
+    clearDraft()
+    render()
+    return
+  }
+  if (act.dataset.act === "remove-kept") {
+    stashForm()
+    state.keptFiles.splice(Number(act.dataset.i), 1)
+    render()
+    return
+  }
   if (act.dataset.act === "focus-toyou") {
     $("t-body")?.focus()
     $("t-body")?.scrollIntoView({ block: "center", behavior: "smooth" })
@@ -3352,7 +3384,7 @@ async function onMainClick(event) {
     }
     return
   }
-  if (!canWrite() && ["edit-words", "use-backdrop", "clear-backdrop", "pick-bgm", "remove-bgm", "clear-bgm", "delete", "clear-demo", "clear", "save-edit", "demo", "edit-date", "remove-date", "save-dates", "focus-add-date", "cancel-edit-date"].includes(act.dataset.act)) return
+  if (!canWrite() && ["edit-words", "use-backdrop", "clear-backdrop", "pick-bgm", "remove-bgm", "clear-bgm", "delete", "clear-demo", "clear", "save-edit", "demo", "edit-date", "remove-date", "save-dates", "focus-add-date", "cancel-edit-date", "edit-toyou", "cancel-edit-toyou", "remove-kept"].includes(act.dataset.act)) return
   if (act.dataset.act === "back" || act.dataset.act === "close-sheet") {
     closeSheet()
     return
@@ -3525,26 +3557,35 @@ async function saveTovou() {
   if (!canWrite()) return
   stashForm()
   const body = (state.draftBody || "").trim().slice(0, BODY_MAX)
-  const added = await filesFromInput(state.draftFiles, { thumbs: true })
-  const files = [...(state.keptFiles || []), ...added].slice(0, 9)
-  if (!body && !files.length) return alert("先写一句，或放一张照片")
+  const title = (state.draftToyouTitle || "").trim().slice(0, TOYOU_TITLE_MAX) || "想你"
   const prev = state.editTovouId ? state.entries.find((item) => item.id === state.editTovouId) : null
-  const now = Date.now()
   const btn = $("t-save")
   if (btn) {
+    if (btn.disabled) return
     btn.disabled = true
-    btn.textContent = Cloud.on() ? "正在上传…" : "正在保存…"
+    btn.textContent = "正在准备…"
   }
+  const added = await filesFromInput(state.draftFiles, { thumbs: true })
+  const files = [...(state.keptFiles || []), ...added].slice(0, 9)
+  if (!body && !files.length) {
+    if (btn) {
+      btn.disabled = false
+      btn.textContent = prev ? "改好了" : "发表"
+    }
+    return alert("先写一句，或放一张照片")
+  }
+  const now = Date.now()
+  if (btn) btn.textContent = Cloud.on() ? "正在上传…" : "正在保存…"
   try {
     await persistEntry({
       id: prev ? prev.id : uid("e"),
       objectId: prev?.objectId,
       type: "toyou",
-      title: "想你",
+      title,
       body,
       who: "words",
-      dated: false,
-      dateId: "",
+      dated: prev ? prev.dated : false,
+      dateId: prev ? (prev.dateId || "") : "",
       happenedAt: prev ? (prev.happenedAt || prev.createdAt || now) : now,
       createdAt: prev ? (prev.createdAt || prev.happenedAt || now) : now,
       files

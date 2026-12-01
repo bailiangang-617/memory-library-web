@@ -1782,6 +1782,17 @@ body.is-tale .film-cap {
 .missive-page {
   padding: 12px 16px 16px;
 }
+.missive-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+.missive-title-input {
+  width: 100%;
+  margin-bottom: 8px;
+}
 .missive-time {
   margin: 8px 0 0;
   font-size: 12px;
