@@ -379,8 +379,8 @@ function bgmTracks() {
 function bgmActiveId() {
   const tracks = bgmTracks()
   const ids = new Set(tracks.map((item) => item.id))
-  const session = sessionStorage.getItem("om_bgm_track")
-  if (session && ids.has(session)) return session
+  const saved = savedBgmTrack()
+  if (saved && ids.has(saved)) return saved
   const stored = bgmActiveFromEntry(bgmEntry())
   if (stored && ids.has(stored)) return stored
   const mine = tracks.find((item) => item.custom)
@@ -397,7 +397,21 @@ function bgmUrl() {
   return bgmCurrent().url
 }
 
+// 选过的歌记在这台设备上，关掉再打开也还是它
+function savedBgmTrack() {
+  try {
+    return localStorage.getItem("om_bgm_track") || sessionStorage.getItem("om_bgm_track") || ""
+  } catch (err) {
+    return ""
+  }
+}
+
 function rememberBgmTrack(id) {
+  try {
+    localStorage.setItem("om_bgm_track", id)
+  } catch (err) {
+    // 隐私模式下存不了，就只记在这一次打开里
+  }
   sessionStorage.setItem("om_bgm_track", id)
 }
 
