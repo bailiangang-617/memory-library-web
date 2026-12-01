@@ -1495,6 +1495,18 @@ function albumTileHtml(day) {
   </button>`
 }
 
+function albumIndexHtml(days) {
+  if (!days.length) return ""
+  const first = days.slice(0, 9)
+  const rest = days.slice(9)
+  const earlier = !!state.openYears.earlier
+  return `<div class="album-index">
+    <div class="album-grid">${first.map((day) => albumTileHtml(day)).join("")}</div>
+    ${rest.length ? `<button class="album-more" data-act="toggle-earlier" type="button">${earlier ? "收起更早" : `更早 ${rest.length} 组`}</button>` : ""}
+    ${earlier && rest.length ? `<div class="album-grid">${rest.map((day) => albumTileHtml(day)).join("")}</div>` : ""}
+  </div>`
+}
+
 function albumGroups(days) {
   const years = []
   const yearMap = {}
@@ -2214,7 +2226,7 @@ function renderUs() {
         <button class="link quiet" data-act="relock" type="button">换口令</button>
       </div>
     </section>
-    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(wallDays, capsuleHtml, 3)}<button class="album-door" data-act="open-album" type="button">相册 · ${days.length} 组</button>` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
+    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(wallDays, capsuleHtml, 3)}${albumIndexHtml(days)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
   `
   bindWalls()
 }
