@@ -1,9 +1,12 @@
+const crypto = require("crypto")
+const COS = require("cos-nodejs-sdk-v5")
 const tencentcloud = require("tencentcloud-sdk-nodejs-tcb")
 const cloudbase = require("@cloudbase/node-sdk")
 
 const TcbClient = tencentcloud.tcb.v20180608.Client
 const ENV_ID = process.env.TCB_ENV || process.env.SCF_NAMESPACE || "ziqinghuiyilu-d0gzmlqwm75797fd9"
-const KEY = "heziqing"
+const EDIT_KEY = "heziqing"
+const VIEW_KEY = "hzq"
 
 const app = cloudbase.init({
   env: cloudbase.SYMBOL_CURRENT_ENV
@@ -121,7 +124,7 @@ function fromRow(row) {
     title: row.title,
     body: row.body || "",
     happenedAt: Number(row.happened_at || 0),
-    createdAt: Number(row.created_at_client || Date.now()),
+    createdAt: Number(row.created_at_client || 0) || Number(row.happened_at || 0),
     demo: row.demo === true || row.demo === "t" || row.demo === "true",
     files
   }
@@ -144,14 +147,181 @@ async function refreshFiles(entries) {
   }
   return entries.map((entry) => ({
     ...entry,
-    files: (entry.files || []).map((file) => (
-      file.fileID && map[file.fileID] ? { ...file, url: map[file.fileID] } : file
-    ))
+    files: (entry.files || []).map((file) => {
+      if (file.fileID && map[file.fileID]) return { ...file, url: map[file.fileID] }
+      if (file.fileID && !file.url) {
+        const path = String(file.fileID).replace(/^cloud:\/\/[^/]+\//, "")
+        return { ...file, url: publicFileUrl(path) }
+      }
+      return file
+    })
   }))
 }
 
+function safeExt(name, mime) {
+  const fromName = String(name || "").split(".").pop() || ""
+  if (/^[a-z0-9]{1,8}$/i.test(fromName)) return fromName.toLowerCase()
+  if (String(mime || "").includes("png")) return "png"
+  if (String(mime || "").includes("jpeg") || String(mime || "").includes("jpg")) return "jpg"
+  if (String(mime || "").includes("webp")) return "webp"
+  if (String(mime || "").includes("gif")) return "gif"
+  if (String(mime || "").includes("mp4")) return "mp4"
+  if (String(mime || "").includes("mpeg") || String(mime || "").includes("mp3") || /\.mp3$/i.test(String(name || ""))) return "mp3"
+  if (String(mime || "").includes("pdf")) return "pdf"
+  return "bin"
+}
+
+const STORAGE_BUCKET = "7a69-ziqinghuiyilu-d0gzmlqwm75797fd9-1485207164"
+const STORAGE_REGION = "ap-shanghai"
+
+function signCosPut(cloudPath) {
+  const secretId = process.env.TENCENTCLOUD_SECRETID
+  const secretKey = process.env.TENCENTCLOUD_SECRETKEY
+  const token = process.env.TENCENTCLOUD_SESSIONTOKEN
+  if (!secretId || !secretKey) throw new Error("云函数没有上传密钥")
+  const key = String(cloudPath).replace(/^\/+/, "")
+  const host = `${STORAGE_BUCKET}.cos.${STORAGE_REGION}.myqcloud.com`
+  const now = Math.floor(Date.now() / 1000)
+  const signTime = `${now};${now + 1800}`
+  const signKey = crypto.createHmac("sha1", secretKey).update(signTime).digest("hex")
+  const paramList = token ? "x-cos-security-token" : ""
+  const urlParam = token ? `x-cos-security-token=${token}` : ""
+  const httpString = `put\n/${key}\n${urlParam}\nhost=${host}\n`
+  const stringToSign = `sha1\n${signTime}\n${crypto.createHash("sha1").update(httpString).digest("hex")}\n`
+  const signature = crypto.createHmac("sha1", signKey).update(stringToSign).digest("hex")
+  const authorization = [
+    "q-sign-algorithm=sha1",
+    `q-ak=${secretId}`,
+    `q-sign-time=${signTime}`,
+    `q-key-time=${signTime}`,
+    "q-header-list=host",
+    `q-url-param-list=${paramList}`,
+    `q-signature=${signature}`
+  ].join("&")
+  const query = token
+    ? `${authorization}&x-cos-security-token=${encodeURIComponent(token)}`
+    : authorization
+  return {
+    uploadUrl: `https://${host}/${key}?${query}`,
+    fileID: `cloud://${ENV_ID}.${STORAGE_BUCKET}/${key}`,
+    mode: "put"
+  }
+}
+
+function publicFileUrl(cloudPath) {
+  return `https://${STORAGE_BUCKET}.tcb.qcloud.la/${String(cloudPath).replace(/^\/+/, "")}`
+}
+
+function cosClient() {
+  return new COS({
+    SecretId: process.env.TENCENTCLOUD_SECRETID,
+    SecretKey: process.env.TENCENTCLOUD_SECRETKEY,
+    SecurityToken: process.env.TENCENTCLOUD_SESSIONTOKEN,
+    Protocol: "https:"
+  })
+}
+
+let corsReady = false
+
+async function ensureCosCors() {
+  if (corsReady) return
+  const cos = cosClient()
+  await new Promise((resolve, reject) => {
+    cos.putBucketCors({
+      Bucket: STORAGE_BUCKET,
+      Region: STORAGE_REGION,
+      CORSRules: [{
+        AllowedOrigin: ["*", "https://bailiangang-617.github.io"],
+        AllowedMethod: ["GET", "PUT", "POST", "HEAD", "DELETE"],
+        AllowedHeader: ["*"],
+        ExposeHeader: ["ETag", "x-cos-request-id"],
+        MaxAgeSeconds: 600
+      }]
+    }, (err, data) => {
+      if (err) {
+        reject(new Error(`无法开放云存储跨域 ${err.statusCode || ""}: ${err.message || err.Code || "unknown"}`))
+        return
+      }
+      resolve(data)
+    })
+  })
+  corsReady = true
+}
+
+async function prepareUpload(file = {}) {
+  let corsError = ""
+  try {
+    await ensureCosCors()
+  } catch (error) {
+    corsError = error.message || "cors failed"
+  }
+  const ext = safeExt(file.name, file.mime)
+  const cloudPath = `moments/${Date.now()}-${Math.random().toString(16).slice(2, 10)}.${ext}`.replace(/[^\w./-]/g, "")
+  if (typeof app.getUploadMetadata === "function") {
+    try {
+      const raw = await app.getUploadMetadata({ cloudPath })
+      const meta = raw && (raw.data || raw)
+      const uploadUrl = meta && (meta.url || meta.downloadUrl || meta.requestUrl || meta.uploadUrl)
+      if (uploadUrl) {
+        return {
+          cloudPath,
+          fileID: meta.fileId || meta.fileID || `cloud://${ENV_ID}.${STORAGE_BUCKET}/${cloudPath}`,
+          uploadUrl,
+          authorization: meta.authorization || meta.auth || "",
+          token: meta.token || "",
+          cosFileId: meta.cosFileId || meta.cosFileID || "",
+          mode: meta.authorization ? "form" : "put",
+          url: publicFileUrl(cloudPath),
+          corsError
+        }
+      }
+    } catch (error) {
+      // fall through to COS sign
+    }
+  }
+  return { cloudPath, corsError, url: publicFileUrl(cloudPath), ...signCosPut(cloudPath) }
+}
+
+async function uploadChunk(body) {
+  const uploadId = String(body.uploadId || "").replace(/[^\w-]/g, "")
+  const index = Number(body.index)
+  if (!uploadId || !body.data || !Number.isFinite(index)) throw new Error("分片无效")
+  const uploaded = await app.uploadFile({
+    cloudPath: `tmp/${uploadId}/${index}`.replace(/[^\w./-]/g, ""),
+    fileContent: Buffer.from(body.data, "base64")
+  })
+  return { fileID: uploaded.fileID }
+}
+
+async function finishUpload(body) {
+  const ids = Array.isArray(body.fileIDs) ? body.fileIDs.filter(Boolean) : []
+  if (!ids.length) throw new Error("没有收到文件分片")
+  const parts = []
+  for (const fileID of ids) {
+    const downloaded = await app.downloadFile({ fileID })
+    parts.push(downloaded.fileContent)
+  }
+  const ext = safeExt(body.name, body.mime)
+  const uploaded = await app.uploadFile({
+    cloudPath: `moments/${Date.now()}-${Math.random().toString(16).slice(2, 10)}.${ext}`.replace(/[^\w./-]/g, ""),
+    fileContent: Buffer.concat(parts)
+  })
+  if (typeof app.deleteFile === "function") {
+    try {
+      await app.deleteFile({ fileList: ids })
+    } catch (error) {
+      // ignore temp cleanup
+    }
+  }
+  const preview = (await refreshFiles([{ files: [{ fileID: uploaded.fileID }] }]))[0]
+  return {
+    fileID: uploaded.fileID,
+    url: preview && preview.files && preview.files[0] && preview.files[0].url || ""
+  }
+}
+
 async function uploadOne(file) {
-  if (file.fileID || (file.url && !file.base64)) {
+  if (file.fileID || file.url) {
     return {
       id: file.id,
       name: file.name,
@@ -160,20 +330,7 @@ async function uploadOne(file) {
       fileID: file.fileID || ""
     }
   }
-  if (!file.base64) return null
-  const ext = String(file.name || "file").split(".").pop() || "bin"
-  const path = `moments/${file.id || Date.now()}.${ext}`.replace(/[^\w./-]/g, "")
-  const uploaded = await app.uploadFile({
-    cloudPath: path,
-    fileContent: Buffer.from(file.base64, "base64")
-  })
-  return {
-    id: file.id,
-    name: file.name,
-    mime: file.mime,
-    fileID: uploaded.fileID,
-    url: ""
-  }
+  return null
 }
 
 exports.main = async (event = {}) => {
@@ -184,15 +341,33 @@ exports.main = async (event = {}) => {
 
   const body = parseBody(event)
   const key = body.key || header(event, "x-moments-key")
-  if (key !== KEY) return fail("口令不对", 401)
+  const canRead = key === EDIT_KEY || key === VIEW_KEY
+  const canWrite = key === EDIT_KEY
+  if (!canRead) return fail("口令不对", 401)
 
   try {
+    if (body.action === "prepareUpload") {
+      if (!canWrite) return fail("这本册子只能看", 403)
+      return ok({ upload: await prepareUpload(body.file || {}) })
+    }
+
+    if (body.action === "uploadChunk") {
+      if (!canWrite) return fail("这本册子只能看", 403)
+      return ok(await uploadChunk(body))
+    }
+
+    if (body.action === "finishUpload") {
+      if (!canWrite) return fail("这本册子只能看", 403)
+      return ok(await finishUpload(body))
+    }
+
     if (body.action === "list") {
       const rows = await runSql("SELECT id, client_id, type, title, body, happened_at, created_at_client, demo, files FROM public.moments ORDER BY happened_at DESC LIMIT 200")
       return ok({ entries: await refreshFiles(rows.map(fromRow)) })
     }
 
     if (body.action === "save") {
+      if (!canWrite) return fail("这本册子只能看", 403)
       const entry = body.entry || {}
       const files = []
       for (const file of entry.files || []) {
@@ -242,6 +417,7 @@ exports.main = async (event = {}) => {
     }
 
     if (body.action === "remove") {
+      if (!canWrite) return fail("这本册子只能看", 403)
       if (body.objectId) {
         await runSql(`DELETE FROM public.moments WHERE id=${lit(Number(body.objectId))}`)
       }
