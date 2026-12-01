@@ -1489,12 +1489,12 @@ function albumTileHtml(day, opts = {}) {
 
 function albumIndexHtml(days) {
   if (!days.length) return ""
-  const fresh = days.slice(0, Math.min(3, days.length))
-  const rest = days.slice(fresh.length)
-  const latestClass = fresh.length === 1 ? " is-one" : fresh.length === 2 ? " is-pair" : ""
   return `<div class="album-index" data-album>
-    <div class="album-latest${latestClass}">${fresh.map((day, i) => albumTileHtml(day, { featured: true, fresh: i === 0 })).join("")}</div>
-    ${rest.length ? `<div class="album-grid album-rest">${rest.map((day, i) => albumTileHtml(day, { recent: i < 3 })).join("")}</div>` : ""}
+    <div class="album-grid album-rest">${days.map((day, i) => albumTileHtml(day, {
+      featured: i < 3,
+      fresh: i === 0,
+      recent: i > 0 && i < 4
+    })).join("")}</div>
   </div>`
 }
 
@@ -2190,7 +2190,7 @@ function renderUs() {
         <button class="link quiet" data-act="relock" type="button">换口令</button>
       </div>
     </section>
-    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(wallDays, capsuleHtml, 2)}${albumIndexHtml(days)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
+    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(wallDays, capsuleHtml, 1)}${albumIndexHtml(days)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
   `
   bindWalls()
   bindAlbumMotion()
@@ -2612,8 +2612,8 @@ function bindAlbumMotion() {
   albumWander = 0
   const album = document.querySelector("[data-album]")
   if (!album || prefersQuietMotion()) return
-  const featured = Array.from(album.querySelectorAll(".album-latest .album-tile"))
-  const rest = Array.from(album.querySelectorAll(".album-rest .album-tile"))
+  const featured = Array.from(album.querySelectorAll(".album-tile.is-featured"))
+  const rest = Array.from(album.querySelectorAll(".album-tile:not(.is-featured)"))
   rest.forEach((el, i) => {
     el.style.animationDelay = `${Math.min(i, 18) * 0.05}s`
   })
