@@ -324,24 +324,99 @@ function loadLazyImg(img) {
   img.removeAttribute("data-src")
 }
 
+// 观察器只建一次，反复调用只是把新出现的图补进来（墙上的图会被复制、重写，旧写法会漏观察）
 function observeLazyImages(root) {
-  if (lazyObserver) lazyObserver.disconnect()
-  lazyObserver = null
   const imgs = Array.from((root || document).querySelectorAll("img[data-src]"))
   if (!imgs.length) return
   if (!("IntersectionObserver" in window)) {
     imgs.forEach(loadLazyImg)
     return
   }
-  lazyObserver = new IntersectionObserver((list) => {
-    for (const item of list) {
-      if (!item.isIntersecting) continue
-      loadLazyImg(item.target)
-      lazyObserver.unobserve(item.target)
-    }
-  }, { rootMargin: "120px 360px 120px 360px" })
+  if (!lazyObserver) {
+    lazyObserver = new IntersectionObserver((list) => {
+      for (const item of list) {
+        if (!item.isIntersecting) continue
+        loadLazyImg(item.target)
+        lazyObserver.unobserve(item.target)
+      }
+    }, { rootMargin: "160px 480px 160px 480px" })
+  }
   imgs.forEach((img) => lazyObserver.observe(img))
 }
+
+// 图片加载失败：先原地重试两次，再退回原图，原图也失败再重试两次；之后等网络恢复时再补一轮
+const IMG_RETRY_MS = [700, 1800]
+function imgFail(img) {
+  if (!img || !img.isConnected) return
+  const tries = Number(img.dataset.tries || 0)
+  const full = img.dataset.full
+  const onFull = !!full && img.dataset.stage === "full"
+  const wait = IMG_RETRY_MS[tries % IMG_RETRY_MS.length]
+  if (tries < 2 || (onFull && tries < 4)) {
+    img.dataset.tries = String(tries + 1)
+    window.setTimeout(() => {
+      if (!img.isConnected) return
+      const cur = img.getAttribute("src")
+      if (!cur) return
+      img.removeAttribute("src")
+      img.src = cur
+    }, wait)
+    return
+  }
+  if (full && !onFull) {
+    img.dataset.stage = "full"
+    img.dataset.tries = "2"
+    img.src = full
+    return
+  }
+  img.dataset.dead = "1"
+}
+
+function reviveBrokenImages() {
+  document.querySelectorAll("img").forEach((img) => {
+    if (!img.getAttribute("src") || !img.complete || img.naturalWidth) return
+    img.dataset.tries = "0"
+    delete img.dataset.dead
+    const cur = img.getAttribute("src")
+    img.removeAttribute("src")
+    img.src = cur
+  })
+  observeLazyImages(document)
+}
+// 墙是靠 CSS 动画在平移的，浏览器对这种“只在合成层里移动”的元素，可能很久都不给 IntersectionObserver 发通知，
+// 所以再加一个轻量的定时巡检：只量还没加载的图，进到屏幕附近就加载
+function sweepLazyImages() {
+  if (document.hidden) return
+  const pending = document.querySelectorAll("img[data-src]")
+  if (!pending.length) return
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  for (const img of pending) {
+    const box = img.getBoundingClientRect()
+    if (!box.width && !box.height) continue
+    if (box.right < -480 || box.left > vw + 480 || box.bottom < -160 || box.top > vh + 160) continue
+    loadLazyImg(img)
+    if (lazyObserver) lazyObserver.unobserve(img)
+  }
+}
+window.setInterval(sweepLazyImages, 400)
+
+// 不管是哪段代码重写了页面，新出现的待加载图都自动补进观察
+if ("MutationObserver" in window) {
+  let lazyPending = false
+  new MutationObserver(() => {
+    if (lazyPending) return
+    lazyPending = true
+    window.requestAnimationFrame(() => {
+      lazyPending = false
+      observeLazyImages(document)
+    })
+  }).observe(document.documentElement, { childList: true, subtree: true })
+}
+window.addEventListener("online", reviveBrokenImages)
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) reviveBrokenImages()
+})
 
 function inferWho(entry) {
   if (entry.who) return entry.who
@@ -1517,7 +1592,7 @@ function toyouPhotosHtml(entry) {
   const photos = mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).slice(0, 9)
   if (!photos.length) return ""
   const cls = photos.length === 1 ? "moment-grid is-feed is-one" : photos.length === 2 ? "moment-grid is-feed is-two" : "moment-grid is-feed"
-  return `<div class="${cls}">${photos.map((file, i) => `<div class="moment-cell is-open" data-act="peek-toyou" data-id="${escapeHtml(entry.id)}" data-i="${i}"><img src="${escapeHtml(thumbSrc(file) || fileUrl(file))}" ${thumbSrc(file) ? `data-full="${escapeHtml(fileUrl(file))}" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}"` : ""} alt="" loading="lazy" decoding="async" /></div>`).join("")}</div>`
+  return `<div class="${cls}">${photos.map((file, i) => `<div class="moment-cell is-open" data-act="peek-toyou" data-id="${escapeHtml(entry.id)}" data-i="${i}"><img src="${escapeHtml(thumbSrc(file) || fileUrl(file))}" ${thumbSrc(file) ? `data-full="${escapeHtml(fileUrl(file))}" onerror="imgFail(this)"` : ""} alt="" loading="lazy" decoding="async" /></div>`).join("")}</div>`
 }
 
 function removeDraft(index) {
@@ -1597,7 +1672,7 @@ function render() {
 function doorHtml(who, name, line) {
   const photo = coverPhoto()
   return `<button class="door ${photo ? "has-film" : ""}" data-tab="${who}" type="button">
-    ${photo ? `<i class="door-film"><img src="${escapeHtml(thumbSrc(photo) || fileUrl(photo))}" ${thumbSrc(photo) ? `data-full="${escapeHtml(fileUrl(photo))}" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}"` : ""} alt="" /></i>` : ""}
+    ${photo ? `<i class="door-film"><img src="${escapeHtml(thumbSrc(photo) || fileUrl(photo))}" ${thumbSrc(photo) ? `data-full="${escapeHtml(fileUrl(photo))}" onerror="imgFail(this)"` : ""} alt="" /></i>` : ""}
     <span class="door-copy">
       <strong>${name}</strong>
       <em>${line}</em>
@@ -1636,7 +1711,7 @@ function thumbMedia(file, count) {
   const small = thumbSrc(file)
   const full = fileUrl(file)
   // 有缩略图就只用缩略图；缩略图打不开时自动退回原图
-  const img = (src, fallback) => `<img data-src="${escapeHtml(src)}" ${fallback ? `data-full="${escapeHtml(fallback)}" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}"` : ""} alt="" decoding="async" />`
+  const img = (src, fallback) => `<img data-src="${escapeHtml(src)}" ${fallback ? `data-full="${escapeHtml(fallback)}" onerror="imgFail(this)"` : ""} alt="" decoding="async" />`
   let media
   if (small) media = `${img(small, full)}${video ? `<i class="play-dot" aria-hidden="true"></i>` : ""}`
   else if (video) media = `<video src="${full}" muted playsinline preload="metadata"></video><i class="play-dot" aria-hidden="true"></i>`
@@ -2540,7 +2615,7 @@ function renderToyous() {
 function recentCoverHtml(file) {
   if (!file) return `<span class="thumb-empty">字</span>`
   const small = thumbSrc(file)
-  if (small) return `<img src="${escapeHtml(small)}" data-full="${escapeHtml(fileUrl(file))}" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy" decoding="async" />`
+  if (small) return `<img src="${escapeHtml(small)}" data-full="${escapeHtml(fileUrl(file))}" onerror="imgFail(this)" alt="" loading="lazy" decoding="async" />`
   if (file.mime.startsWith("video/")) return `<span class="thumb-empty">▶</span>`
   return `<img src="${escapeHtml(fileUrl(file))}" alt="" loading="lazy" decoding="async" />`
 }
@@ -2670,7 +2745,7 @@ function lookThumbs(gallery, index) {
   return `<div class="look-thumbs">${gallery.map((tile, i) => `
     <button class="look-thumb ${i === index ? "on" : ""}" data-slide-to="${i}" type="button">
       ${thumbSrc(tile.file)
-        ? `<img src="${escapeHtml(thumbSrc(tile.file))}" data-full="${escapeHtml(fileUrl(tile.file))}" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy" decoding="async" />`
+        ? `<img src="${escapeHtml(thumbSrc(tile.file))}" data-full="${escapeHtml(fileUrl(tile.file))}" onerror="imgFail(this)" alt="" loading="lazy" decoding="async" />`
         : tile.file.mime.startsWith("video/")
           ? `<video src="${fileUrl(tile.file)}" muted playsinline preload="metadata"></video>`
           : `<img src="${fileUrl(tile.file)}" alt="" loading="lazy" decoding="async" />`}
@@ -2831,6 +2906,8 @@ function fillTrackSet(track) {
 function syncTrackMotion(track) {
   const width = fillTrackSet(track) || 480
   track.style.setProperty("--wall-dur", `${Math.max(12, width / 42)}s`)
+  // 副本被重写后，里面新生成的图要重新交给懒加载
+  observeLazyImages(track)
 }
 
 function bindWalls() {
