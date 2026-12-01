@@ -795,16 +795,48 @@ body.has-backdrop .wall-line {
   flex: 1 0 auto;
   padding: 4px 16px 18px;
 }
-.album-grid {
+.album-latest {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  grid-template-columns: 1.35fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.album-latest .album-tile:first-child {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+.album-latest.is-one {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto;
+}
+.album-latest.is-one .album-tile:first-child,
+.album-latest.is-pair .album-tile:first-child {
+  grid-row: auto;
+}
+.album-latest.is-pair {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto;
+}
+.album-grid,
+.album-rest {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
 }
 .album-tile {
+  position: relative;
   padding: 0;
   border: 0;
   background: none;
   aspect-ratio: 1;
+  overflow: hidden;
+}
+.album-tile.is-featured {
+  border-radius: 4px;
+}
+.album-tile.is-fresh {
+  box-shadow: 0 0 0 1px var(--gold);
 }
 .album-tile .thumb,
 .album-tile .thumb-empty {
@@ -814,8 +846,36 @@ body.has-backdrop .wall-line {
 .album-tile .thumb-count {
   opacity: 1;
 }
-.album-more,
-.album-door {
+.album-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 18px 8px 7px;
+  background: linear-gradient(180deg, transparent, rgba(44, 34, 54, 0.55));
+  color: #fffafd;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.album-fresh {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 250, 253, 0.94);
+  color: var(--accent);
+  font-size: 10px;
+  font-style: normal;
+  letter-spacing: 0.12em;
+  line-height: 18px;
+}
+.album-more {
   display: block;
   width: 100%;
   margin: 10px 0 4px;
@@ -824,21 +884,6 @@ body.has-backdrop .wall-line {
   color: var(--muted);
   letter-spacing: 0.16em;
   font-size: 13px;
-}
-.album-door {
-  flex: 0 0 auto;
-  margin: 8px auto 18px;
-  padding: 8px 0 20px;
-}
-.album-page {
-  padding: 4px 16px 28px;
-}
-.album-page .cover-line {
-  margin: 0 0 12px;
-  letter-spacing: 0.08em;
-}
-.album-months {
-  margin-top: 0;
 }
 .track {
   display: flex;

@@ -38,8 +38,6 @@ const state = {
   draftBody: "",
   draftDateId: "",
   archive: "",
-  albumYear: 0,
-  albumMonth: "",
   foldOpen: {},
   editDateId: "",
   editTovouId: "",
@@ -1376,8 +1374,7 @@ function render() {
     add: ["写下", "把那天再放进来"],
     dates: ["纪念", "见面多久，下一次还有几天"],
     toyou: ["想你", "想对他说、还没说出口的话"],
-    year: ["这一年我们", "把走过的日子收成一册"],
-    album: ["相册", "按月翻，不必一次看完"]
+    year: ["这一年我们", "把走过的日子收成一册"]
   }
   if (state.tab === "her") state.tab = "us"
   if (!canWrite() && state.tab === "add") state.tab = "us"
@@ -1488,50 +1485,26 @@ function wallSampleDays(days) {
   return recent.concat(fill)
 }
 
-function albumTileHtml(day) {
+function albumTileHtml(day, opts = {}) {
   const media = dayMedia(day)
-  return `<button class="album-tile" data-day="${day.key}" type="button">
+  const title = prettyTitle(day.entries[0] || {})
+  const featured = !!opts.featured
+  return `<button class="album-tile${featured ? " is-featured" : ""}${opts.fresh ? " is-fresh" : ""}" data-day="${day.key}" type="button">
     ${thumbMedia(media[0] && media[0].file, media.length)}
+    ${featured && title ? `<span class="album-cap">${escapeHtml(title)}</span>` : ""}
+    ${opts.fresh ? `<i class="album-fresh">新</i>` : ""}
   </button>`
 }
 
 function albumIndexHtml(days) {
   if (!days.length) return ""
-  const first = days.slice(0, 9)
-  const rest = days.slice(9)
-  const earlier = !!state.openYears.earlier
+  const fresh = days.slice(0, Math.min(3, days.length))
+  const rest = days.slice(fresh.length)
+  const latestClass = fresh.length === 1 ? " is-one" : fresh.length === 2 ? " is-pair" : ""
   return `<div class="album-index">
-    <div class="album-grid">${first.map((day) => albumTileHtml(day)).join("")}</div>
-    ${rest.length ? `<button class="album-more" data-act="toggle-earlier" type="button">${earlier ? "收起更早" : `更早 ${rest.length} 组`}</button>` : ""}
-    ${earlier && rest.length ? `<div class="album-grid">${rest.map((day) => albumTileHtml(day)).join("")}</div>` : ""}
+    <div class="album-latest${latestClass}">${fresh.map((day, i) => albumTileHtml(day, { featured: true, fresh: i === 0 })).join("")}</div>
+    ${rest.length ? `<div class="album-grid album-rest">${rest.map((day) => albumTileHtml(day)).join("")}</div>` : ""}
   </div>`
-}
-
-function albumGroups(days) {
-  const years = []
-  const yearMap = {}
-  for (const day of days) {
-    const date = new Date(day.at || Date.now())
-    const year = date.getFullYear()
-    const monthKey = `${year}-${archivePad(date.getMonth() + 1)}`
-    if (!yearMap[year]) {
-      yearMap[year] = { year, months: [] }
-      years.push(yearMap[year])
-    }
-    const block = yearMap[year]
-    let month = block.months[block.months.length - 1]
-    if (!month || month.key !== monthKey) {
-      month = {
-        key: monthKey,
-        label: `${date.getMonth() + 1}月`,
-        fullLabel: `${year}年${date.getMonth() + 1}月`,
-        days: []
-      }
-      block.months.push(month)
-    }
-    month.days.push(day)
-  }
-  return years
 }
 
 function wallHtml(items, htmlFn, rows = 3) {
@@ -2209,8 +2182,8 @@ function openDaySheet(key) {
 }
 
 function renderUs() {
+  if (state.archive === "album") state.archive = ""
   if (state.archive === "year") return renderYearbook()
-  if (state.archive === "album") return renderAlbum()
   if (state.archive === "dates") return renderDates()
   if (state.archive === "toyou") return renderToyous()
   if (state.tale.book === "us" && (state.tale.phase === "intro" || state.tale.phase === "play")) {
@@ -2229,45 +2202,6 @@ function renderUs() {
     ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(wallDays, capsuleHtml, 3)}${albumIndexHtml(days)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
   `
   bindWalls()
-}
-
-function renderAlbum() {
-  const days = allUsDays()
-  const years = albumGroups(days)
-  if (!years.length) {
-    $("main").innerHTML = `
-      <section class="book-head">
-        <div class="book-head-nav">
-          <button class="cover-mark" data-act="close-archive" type="button">回到我们</button>
-          <h2 class="cover-name">相册</h2>
-          <span></span>
-        </div>
-      </section>
-      <div class="empty"><p>还没有可以翻的一组。</p></div>
-    `
-    return
-  }
-  const year = years.some((item) => item.year === state.albumYear) ? state.albumYear : years[0].year
-  state.albumYear = year
-  const block = years.find((item) => item.year === year) || years[0]
-  const monthKey = block.months.some((item) => item.key === state.albumMonth) ? state.albumMonth : block.months[0].key
-  state.albumMonth = monthKey
-  const month = block.months.find((item) => item.key === monthKey) || block.months[0]
-  $("main").innerHTML = `
-    <section class="book-head">
-      <div class="book-head-nav">
-        <button class="cover-mark" data-act="close-archive" type="button">回到我们</button>
-        <h2 class="cover-name">相册</h2>
-        <span></span>
-      </div>
-    </section>
-    <div class="album-page">
-      ${years.length > 1 ? `<div class="archive-row">${years.map((item) => `<button class="archive-chip ${item.year === year ? "on" : ""}" data-act="album-year" data-key="${item.year}" type="button">${item.year}年</button>`).join("")}</div>` : ""}
-      <div class="archive-row album-months">${block.months.map((item) => `<button class="archive-chip ${item.key === month.key ? "on" : ""}" data-act="album-month" data-key="${escapeHtml(item.key)}" type="button">${escapeHtml(item.label)} · ${item.days.length}</button>`).join("")}</div>
-      <p class="cover-line">${escapeHtml(month.fullLabel)} · ${month.days.length} 组</p>
-      <div class="album-grid">${month.days.map((day) => albumTileHtml(day)).join("")}</div>
-    </div>
-  `
 }
 
 function renderYearbook() {
@@ -3076,24 +3010,6 @@ async function onMainClick(event) {
     state.archive = "year"
     stopTaleTimer()
     state.tale = { book: "us", phase: "wall", index: 0, scenes: [] }
-    render()
-    return
-  }
-  if (act.dataset.act === "open-album") {
-    state.archive = "album"
-    stopTaleTimer()
-    state.tale = { book: "us", phase: "wall", index: 0, scenes: [] }
-    render()
-    return
-  }
-  if (act.dataset.act === "album-year") {
-    state.albumYear = Number(act.dataset.key)
-    state.albumMonth = ""
-    render()
-    return
-  }
-  if (act.dataset.act === "album-month") {
-    state.albumMonth = act.dataset.key || ""
     render()
     return
   }
