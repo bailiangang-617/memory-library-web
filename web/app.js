@@ -838,9 +838,12 @@ function archiveDateLabel(value) {
   return `${date.getFullYear()}-${archivePad(date.getMonth() + 1)}-${archivePad(date.getDate())}`
 }
 
-function postedAtLabel(entry) {
-  const stamp = Number(entry?.happenedAt || entry?.createdAt || 0)
-  const date = new Date(stamp)
+function addedAt(entry) {
+  return Number(entry?.createdAt || entry?.happenedAt || 0)
+}
+
+function formatStamp(stamp) {
+  const date = new Date(Number(stamp || 0))
   if (!stamp || Number.isNaN(date.getTime())) return ""
   const now = new Date()
   const hm = `${archivePad(date.getHours())}:${archivePad(date.getMinutes())}`
@@ -850,6 +853,10 @@ function postedAtLabel(entry) {
   }
   if (date.getFullYear() === now.getFullYear()) return `${md} ${hm}`
   return `${date.getFullYear()}年${md} ${hm}`
+}
+
+function postedAtLabel(entry) {
+  return formatStamp(entry?.happenedAt || entry?.createdAt || 0)
 }
 
 function archiveParse(value) {
@@ -1459,7 +1466,8 @@ function splitRows(items, rows) {
 }
 
 function allUsDays() {
-  return usYearGroups(bookEntries()).flatMap((block) => block.seasons.flatMap((season) => season.days))
+  const list = bookEntries().slice().sort((a, b) => addedAt(b) - addedAt(a))
+  return usYearGroups(list).flatMap((block) => block.seasons.flatMap((season) => season.days))
 }
 
 function wallSampleDays(days) {
@@ -1485,7 +1493,7 @@ function albumRowHtml(day) {
     ${thumbMedia(media[0] && media[0].file, media.length)}
     <span class="album-copy">
       <b>${escapeHtml(title)}</b>
-      <em>${escapeHtml(postedAtLabel(entry))}</em>
+      <em>${escapeHtml(formatStamp(addedAt(entry)))}</em>
     </span>
   </button>`
 }
