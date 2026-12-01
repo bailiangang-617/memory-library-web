@@ -1,3 +1,5 @@
+const THUMB_NAME = "__thumb"
+
 const Cloud = {
   on() {
     const cfg = window.CLOUD || {}
@@ -142,12 +144,51 @@ const Cloud = {
           url: file.url,
           fileID: file.fileID || ""
         })
+        if (file.thumbFileID) out.push(this.thumbRecord(file))
         continue
       }
       if (!file.blob) continue
       out.push(await this.uploadBlob(file))
+      if (file.thumbBlob) {
+        // 缩略图传不上去也不影响原图，页面会自动退回原图
+        try {
+          out.push(await this.uploadBlob({
+            id: `${file.id}_t`,
+            name: THUMB_NAME,
+            mime: "image/jpeg",
+            blob: file.thumbBlob
+          }))
+        } catch (error) {
+          // ignore
+        }
+      }
     }
     return out
+  },
+
+  thumbRecord(file) {
+    return {
+      id: `${file.id}_t`,
+      name: THUMB_NAME,
+      mime: "image/jpeg",
+      fileID: file.thumbFileID,
+      url: file.thumbUrl || ""
+    }
+  },
+
+  // 缩略图和原图存在同一个 files 里，读出来时合并回原图上
+  foldThumbs(files) {
+    const thumbs = new Map()
+    const rest = []
+    for (const file of files || []) {
+      if (file && file.name === THUMB_NAME) thumbs.set(String(file.id).replace(/_t$/, ""), file)
+      else rest.push(file)
+    }
+    if (!thumbs.size) return rest
+    return rest.map((file) => {
+      const thumb = thumbs.get(file.id)
+      return thumb ? { ...file, thumbFileID: thumb.fileID || "", thumbUrl: thumb.url || "" } : file
+    })
   },
 
   fromRecord(row) {
@@ -162,7 +203,7 @@ const Cloud = {
       happenedAt,
       createdAt,
       demo: !!row.demo,
-      files: row.files || []
+      files: this.foldThumbs(row.files)
     }
   },
 

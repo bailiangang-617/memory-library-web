@@ -213,6 +213,133 @@ function fileUrl(file) {
   return urlCache.get(file.id)
 }
 
+// 小缩略图：墙和小格子只用它，点开才看原图。没有缩略图就退回原图。
+function thumbSrc(file) {
+  if (!file) return ""
+  if (file.thumbUrl) return file.thumbUrl
+  if (file.thumbFileID) {
+    const path = String(file.thumbFileID).replace(/^cloud:\/\/[^/]+\//, "")
+    if (path && path !== file.thumbFileID) {
+      return `https://7a69-ziqinghuiyilu-d0gzmlqwm75797fd9-1485207164.tcb.qcloud.la/${path}`
+    }
+  }
+  if (file.thumbBlob) {
+    const key = `${file.id}_t`
+    if (!urlCache.has(key)) urlCache.set(key, URL.createObjectURL(file.thumbBlob))
+    return urlCache.get(key)
+  }
+  return ""
+}
+
+const THUMB_EDGE = 320
+
+async function makeThumbBlob(file) {
+  const mime = file.type || ""
+  const isVideo = mime.startsWith("video/")
+  if (!isVideo && !mime.startsWith("image/")) return null
+  let source = null
+  let width = 0
+  let height = 0
+  let cleanup = () => {}
+  try {
+    if (isVideo) {
+      const url = URL.createObjectURL(file)
+      cleanup = () => URL.revokeObjectURL(url)
+      const video = document.createElement("video")
+      video.muted = true
+      video.playsInline = true
+      video.preload = "auto"
+      video.src = url
+      await new Promise((resolve, reject) => {
+        const timer = window.setTimeout(() => reject(new Error("timeout")), 8000)
+        video.onloadeddata = () => {
+          video.currentTime = Math.min(0.5, (video.duration || 1) / 2)
+        }
+        video.onseeked = () => {
+          window.clearTimeout(timer)
+          resolve()
+        }
+        video.onerror = () => {
+          window.clearTimeout(timer)
+          reject(new Error("video"))
+        }
+      })
+      source = video
+      width = video.videoWidth
+      height = video.videoHeight
+    } else {
+      let bitmap = null
+      if (window.createImageBitmap) {
+        try {
+          bitmap = await createImageBitmap(file, { imageOrientation: "from-image" })
+        } catch (error) {
+          try {
+            bitmap = await createImageBitmap(file)
+          } catch (error2) {
+            bitmap = null
+          }
+        }
+      }
+      if (bitmap) {
+        source = bitmap
+        cleanup = () => bitmap.close && bitmap.close()
+      } else {
+        const url = URL.createObjectURL(file)
+        cleanup = () => URL.revokeObjectURL(url)
+        const img = new Image()
+        await new Promise((resolve, reject) => {
+          img.onload = resolve
+          img.onerror = () => reject(new Error("image"))
+          img.src = url
+        })
+        source = img
+      }
+      width = source.naturalWidth || source.width
+      height = source.naturalHeight || source.height
+    }
+    if (!source || !width || !height) return null
+    const scale = Math.min(1, THUMB_EDGE / Math.max(width, height))
+    const canvas = document.createElement("canvas")
+    canvas.width = Math.max(1, Math.round(width * scale))
+    canvas.height = Math.max(1, Math.round(height * scale))
+    canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height)
+    return await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8))
+  } catch (error) {
+    return null
+  } finally {
+    cleanup()
+  }
+}
+
+// 墙上的图只在快滚到屏幕附近时才去取，离得远的不下载也不解码
+let lazyObserver = null
+
+function loadLazyImg(img) {
+  const src = img.getAttribute("data-src")
+  if (!src) return
+  img.src = src
+  img.removeAttribute("data-src")
+}
+
+function observeLazyImages(root) {
+  if (lazyObserver) lazyObserver.disconnect()
+  lazyObserver = null
+  const imgs = Array.from((root || document).querySelectorAll("img[data-src]"))
+  if (!imgs.length) return
+  if (!("IntersectionObserver" in window)) {
+    imgs.forEach(loadLazyImg)
+    return
+  }
+  lazyObserver = new IntersectionObserver((list) => {
+    for (const item of list) {
+      if (!item.isIntersecting) continue
+      loadLazyImg(item.target)
+      lazyObserver.unobserve(item.target)
+    }
+  }, { rootMargin: "120px 360px 120px 360px" })
+  imgs.forEach((img) => lazyObserver.observe(img))
+}
+
 function inferWho(entry) {
   if (entry.who) return entry.who
   if (entry.type === "chat" || entry.type === "letter" || entry.type === "note" || entry.type === "toyou") return "words"
@@ -1300,13 +1427,23 @@ function toDatetimeLocal(ts) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
-async function filesFromInput(list) {
-  return Array.from(list || []).map((file) => ({
-    id: uid("f"),
-    name: file.name,
-    mime: file.type || "application/octet-stream",
-    blob: file
-  }))
+async function filesFromInput(list, opts = {}) {
+  const out = []
+  for (const file of Array.from(list || [])) {
+    const item = {
+      id: uid("f"),
+      name: file.name,
+      mime: file.type || "application/octet-stream",
+      blob: file
+    }
+    // 原图原样上传；另外生成一张小缩略图，给墙和小格子用
+    if (opts.thumbs) {
+      const thumb = await makeThumbBlob(file)
+      if (thumb) item.thumbBlob = thumb
+    }
+    out.push(item)
+  }
+  return out
 }
 
 function stashForm() {
@@ -1374,7 +1511,7 @@ function toyouPhotosHtml(entry) {
   const photos = mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).slice(0, 9)
   if (!photos.length) return ""
   const cls = photos.length === 1 ? "moment-grid is-feed is-one" : photos.length === 2 ? "moment-grid is-feed is-two" : "moment-grid is-feed"
-  return `<div class="${cls}">${photos.map((file, i) => `<div class="moment-cell is-open" data-act="peek-toyou" data-id="${escapeHtml(entry.id)}" data-i="${i}"><img src="${fileUrl(file)}" alt="" /></div>`).join("")}</div>`
+  return `<div class="${cls}">${photos.map((file, i) => `<div class="moment-cell is-open" data-act="peek-toyou" data-id="${escapeHtml(entry.id)}" data-i="${i}"><img src="${escapeHtml(thumbSrc(file) || fileUrl(file))}" ${thumbSrc(file) ? `data-full="${escapeHtml(fileUrl(file))}" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}"` : ""} alt="" loading="lazy" decoding="async" /></div>`).join("")}</div>`
 }
 
 function removeDraft(index) {
@@ -1454,7 +1591,7 @@ function render() {
 function doorHtml(who, name, line) {
   const photo = coverPhoto()
   return `<button class="door ${photo ? "has-film" : ""}" data-tab="${who}" type="button">
-    ${photo ? `<i class="door-film"><img src="${fileUrl(photo)}" alt="" /></i>` : ""}
+    ${photo ? `<i class="door-film"><img src="${escapeHtml(thumbSrc(photo) || fileUrl(photo))}" ${thumbSrc(photo) ? `data-full="${escapeHtml(fileUrl(photo))}" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}"` : ""} alt="" /></i>` : ""}
     <span class="door-copy">
       <strong>${name}</strong>
       <em>${line}</em>
@@ -1490,10 +1627,16 @@ function yearFold(year, count, unit) {
 function thumbMedia(file, count) {
   if (!file) return `<span class="thumb-empty">字</span>`
   const video = file.mime.startsWith("video/")
+  const small = thumbSrc(file)
+  const full = fileUrl(file)
+  // 有缩略图就只用缩略图；缩略图打不开时自动退回原图
+  const img = (src, fallback) => `<img data-src="${escapeHtml(src)}" ${fallback ? `data-full="${escapeHtml(fallback)}" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}"` : ""} alt="" decoding="async" />`
+  let media
+  if (small) media = `${img(small, full)}${video ? `<i class="play-dot" aria-hidden="true"></i>` : ""}`
+  else if (video) media = `<video src="${full}" muted playsinline preload="metadata"></video><i class="play-dot" aria-hidden="true"></i>`
+  else media = img(full, "")
   return `<span class="thumb ${count > 1 ? "is-set" : ""}">
-    ${video
-      ? `<video src="${fileUrl(file)}" muted playsinline preload="metadata"></video><i class="play-dot" aria-hidden="true"></i>`
-      : `<img src="${fileUrl(file)}" alt="" loading="lazy" />`}
+    ${media}
     ${count > 1 ? `<i class="thumb-count">${count}</i>` : ""}
   </span>`
 }
@@ -2472,9 +2615,11 @@ function lookThumbs(gallery, index) {
   if (gallery.length < 2) return ""
   return `<div class="look-thumbs">${gallery.map((tile, i) => `
     <button class="look-thumb ${i === index ? "on" : ""}" data-slide-to="${i}" type="button">
-      ${tile.file.mime.startsWith("video/")
-        ? `<video src="${fileUrl(tile.file)}" muted playsinline preload="metadata"></video>`
-        : `<img src="${fileUrl(tile.file)}" alt="" />`}
+      ${thumbSrc(tile.file)
+        ? `<img src="${escapeHtml(thumbSrc(tile.file))}" data-full="${escapeHtml(fileUrl(tile.file))}" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy" decoding="async" />`
+        : tile.file.mime.startsWith("video/")
+          ? `<video src="${fileUrl(tile.file)}" muted playsinline preload="metadata"></video>`
+          : `<img src="${fileUrl(tile.file)}" alt="" loading="lazy" decoding="async" />`}
     </button>`).join("")}</div>
     <p class="look-count">${index + 1} / ${gallery.length}</p>`
 }
@@ -2662,6 +2807,7 @@ function bindWalls() {
       })
     }
   })
+  observeLazyImages(document)
   window.setTimeout(updateLinger, 80)
 }
 
@@ -3379,7 +3525,7 @@ async function saveTovou() {
   if (!canWrite()) return
   stashForm()
   const body = (state.draftBody || "").trim().slice(0, BODY_MAX)
-  const added = await filesFromInput(state.draftFiles)
+  const added = await filesFromInput(state.draftFiles, { thumbs: true })
   const files = [...(state.keptFiles || []), ...added].slice(0, 9)
   if (!body && !files.length) return alert("先写一句，或放一张照片")
   const prev = state.editTovouId ? state.entries.find((item) => item.id === state.editTovouId) : null
@@ -3425,8 +3571,20 @@ async function saveCompose() {
   stashForm()
   const title = (state.draftTitle || "").trim() || "照片集"
   const body = (state.draftBody || "").trim().slice(0, BODY_MAX)
-  const files = await filesFromInput(state.draftFiles)
-  if (!files.length) return alert("请先放入照片或视频")
+  const btn = $("f-save")
+  if (btn) {
+    if (btn.disabled) return
+    btn.disabled = true
+    btn.textContent = "正在准备…"
+  }
+  const files = await filesFromInput(state.draftFiles, { thumbs: true })
+  if (!files.length) {
+    if (btn) {
+      btn.disabled = false
+      btn.textContent = "放进我们的册子"
+    }
+    return alert("请先放入照片或视频")
+  }
   const now = Date.now()
   const entry = {
     id: uid("e"),
@@ -3440,11 +3598,7 @@ async function saveCompose() {
     createdAt: now,
     files
   }
-  const btn = $("f-save")
-  if (btn) {
-    btn.disabled = true
-    btn.textContent = Cloud.on() ? "正在上传…" : "正在保存…"
-  }
+  if (btn) btn.textContent = Cloud.on() ? "正在上传…" : "正在保存…"
   try {
     const saved = await persistEntry(entry)
     await loadAll()
