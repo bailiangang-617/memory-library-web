@@ -1230,6 +1230,55 @@ body.has-sheet .track { animation-play-state: paused; }
   letter-spacing: 0.16em;
   font-size: 14px;
 }
+.peek-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 250, 253, 0.82);
+  color: var(--accent);
+  font-size: 28px;
+  line-height: 1;
+}
+.peek-nav.prev { left: 10px; }
+.peek-nav.next { right: 10px; }
+.peek-count {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  z-index: 2;
+  margin: 0;
+  text-align: center;
+  color: var(--accent);
+  letter-spacing: 0.16em;
+  font-size: 13px;
+}
+.flash-note {
+  position: fixed;
+  left: 50%;
+  top: 42%;
+  z-index: 80;
+  transform: translate(-50%, -50%) scale(0.96);
+  opacity: 0;
+  pointer-events: none;
+  padding: 12px 22px;
+  border-radius: 999px;
+  background: rgba(110, 77, 126, 0.92);
+  color: #fff;
+  letter-spacing: 0.18em;
+  font-size: 14px;
+  box-shadow: 0 10px 30px rgba(86, 58, 102, 0.18);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.flash-note.on {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
 
 @media (max-width: 680px) {
   .sheet-card { height: auto; max-height: min(86vh, 760px); }
@@ -1620,6 +1669,11 @@ body.is-tale .film-cap {
 }
 .moment-grid.is-feed {
   margin: 12px 0 8px;
+}
+.moment-grid.is-feed .moment-cell.is-open {
+  cursor: zoom-in;
+  border: 0;
+  padding: 0;
 }
 .moment-cell {
   position: relative;

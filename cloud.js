@@ -151,14 +151,16 @@ const Cloud = {
   },
 
   fromRecord(row) {
+    const happenedAt = Number(row.happenedAt || 0)
+    const createdAt = Number(row.createdAt || row.createdAtClient || 0) || happenedAt
     return {
       id: row.clientId || row.id || row._id,
       objectId: row.objectId || row._id,
       type: row.type,
       title: row.title,
       body: row.body || "",
-      happenedAt: row.happenedAt,
-      createdAt: row.createdAtClient || Date.now(),
+      happenedAt,
+      createdAt,
       demo: !!row.demo,
       files: row.files || []
     }

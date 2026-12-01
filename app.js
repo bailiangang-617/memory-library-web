@@ -97,6 +97,15 @@ function uid(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
 }
 
+function flashNote(text) {
+  const el = $("flash-note")
+  if (!el) return
+  el.textContent = text
+  el.classList.add("on")
+  clearTimeout(flashNote.timer)
+  flashNote.timer = setTimeout(() => el.classList.remove("on"), 1600)
+}
+
 function kindLabel(type) {
   if (type === "video") return "照片集"
   if (type === "chat") return "聊天"
@@ -830,7 +839,7 @@ function archiveDateLabel(value) {
 }
 
 function postedAtLabel(entry) {
-  const stamp = Number(entry?.createdAt || entry?.happenedAt || 0)
+  const stamp = Number(entry?.happenedAt || entry?.createdAt || 0)
   const date = new Date(stamp)
   if (!stamp || Number.isNaN(date.getTime())) return ""
   const now = new Date()
@@ -1308,7 +1317,7 @@ function toyouPhotosHtml(entry) {
   const photos = mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).slice(0, 9)
   if (!photos.length) return ""
   const cls = photos.length === 1 ? "moment-grid is-feed is-one" : photos.length === 2 ? "moment-grid is-feed is-two" : "moment-grid is-feed"
-  return `<div class="${cls}">${photos.map((file) => `<div class="moment-cell"><img src="${fileUrl(file)}" alt="" /></div>`).join("")}</div>`
+  return `<div class="${cls}">${photos.map((file, i) => `<div class="moment-cell is-open" data-act="peek-toyou" data-id="${escapeHtml(entry.id)}" data-i="${i}"><img src="${fileUrl(file)}" alt="" /></div>`).join("")}</div>`
 }
 
 function removeDraft(index) {
@@ -1970,19 +1979,65 @@ function closePeek() {
   peek.innerHTML = ""
 }
 
+function stepPeek(step) {
+  const n = state.sheetGallery.length
+  if (n < 2 || state.peek < 0) return
+  openPeek((state.peek + step + n) % n)
+}
+
+function bindPeekSwipe() {
+  const peek = $("peek")
+  if (!peek || peek.dataset.swipeBound) return
+  peek.dataset.swipeBound = "1"
+  let startX = 0
+  const start = (x) => {
+    startX = x
+    state.albumSwiped = false
+  }
+  const end = (x) => {
+    const dx = x - startX
+    if (Math.abs(dx) < 46) return
+    state.albumSwiped = true
+    stepPeek(dx > 0 ? -1 : 1)
+  }
+  peek.addEventListener("touchstart", (event) => start(event.changedTouches[0].clientX), { passive: true })
+  peek.addEventListener("touchend", (event) => end(event.changedTouches[0].clientX), { passive: true })
+  peek.addEventListener("pointerdown", (event) => {
+    if (event.target.closest("[data-peek-step]")) return
+    start(event.clientX)
+  })
+  peek.addEventListener("pointerup", (event) => {
+    if (event.target.closest("[data-peek-step]")) return
+    end(event.clientX)
+  })
+}
+
 function openPeek(index) {
   const tile = state.sheetGallery[index]
   const peek = $("peek")
   if (!tile || !peek) return
   state.peek = index
   const file = tile.file
+  const n = state.sheetGallery.length
   peek.classList.remove("hidden")
   peek.innerHTML = `
     <button class="peek-close" data-act="close-peek" type="button">合上</button>
+    ${n > 1 ? `<button class="peek-nav prev" data-peek-step="-1" type="button" aria-label="上一张">‹</button>` : ""}
     ${file.mime.startsWith("video/")
       ? `<video class="peek-media" src="${fileUrl(file)}" controls playsinline autoplay></video>`
       : `<img class="peek-media" src="${fileUrl(file)}" alt="" />`}
+    ${n > 1 ? `<button class="peek-nav next" data-peek-step="1" type="button" aria-label="下一张">›</button>` : ""}
+    ${n > 1 ? `<p class="peek-count">${index + 1} / ${n}</p>` : ""}
   `
+}
+
+function openTovouPeek(id, index) {
+  const entry = state.entries.find((item) => item.id === id)
+  if (!entry) return
+  const photos = mediaFiles(entry).filter((file) => file.mime.startsWith("image/") || file.mime.startsWith("video/")).slice(0, 9)
+  if (!photos.length) return
+  state.sheetGallery = photos.map((file) => ({ entry, file }))
+  openPeek(Math.max(0, Math.min(Number(index) || 0, photos.length - 1)))
 }
 
 function closeSheet() {
@@ -2035,7 +2090,6 @@ function openSheet({ title, date, gallery, entries, deleteId }) {
         </article>
       </div>
     </div>
-    <div id="peek" class="peek hidden"></div>
   `
   fitAlbumMedia()
   bindAlbumSwipe()
@@ -2213,10 +2267,6 @@ function renderToyous() {
         <textarea id="t-body" maxlength="${BODY_MAX}" placeholder="这一刻想对他说的，想写就写。">${escapeHtml(state.draftBody || "")}</textarea>
         <p id="t-count" class="body-count">${Math.min((state.draftBody || "").length, BODY_MAX)} / ${BODY_MAX}</p>
         ${momentGridHtml()}
-        <label class="moment-date">
-          <span>日子，可空</span>
-          <input id="t-when" class="input" type="date" value="${escapeHtml(state.draftWhen || "")}" />
-        </label>
         <div class="missive-tools">
           ${state.editTovouId ? `<button class="btn plain" data-act="cancel-edit-toyou" type="button">不改了</button>` : ""}
           <button class="btn primary" id="t-save" type="button">${state.editTovouId ? "改好了" : "发表"}</button>
@@ -2561,6 +2611,20 @@ function bindEvents() {
   })
   $("main")?.addEventListener("click", onMainClick)
   $("sheet")?.addEventListener("click", onSheetClick)
+  $("peek")?.addEventListener("click", (event) => {
+    if (state.albumSwiped) {
+      state.albumSwiped = false
+      return
+    }
+    const step = event.target.closest("[data-peek-step]")
+    if (step) {
+      stepPeek(Number(step.dataset.peekStep))
+      return
+    }
+    if (event.target.closest(".peek-media")) return
+    closePeek()
+  })
+  bindPeekSwipe()
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       if (cropOpen()) closeCropper()
@@ -2569,7 +2633,11 @@ function bindEvents() {
       else closeSheet()
       return
     }
-    if (state.peek >= 0) return
+    if (state.peek >= 0) {
+      if (event.key === "ArrowLeft") stepPeek(-1)
+      if (event.key === "ArrowRight") stepPeek(1)
+      return
+    }
     if (event.key === "ArrowLeft") stepAlbum(-1)
     if (event.key === "ArrowRight") stepAlbum(1)
   })
@@ -2830,6 +2898,11 @@ async function onMainClick(event) {
   if (drop) {
     removeDraft(Number(drop.dataset.draftRemove))
     render()
+    return
+  }
+  const peekTovou = event.target.closest("[data-act='peek-toyou']")
+  if (peekTovou) {
+    openTovouPeek(peekTovou.dataset.id, peekTovou.dataset.i)
     return
   }
   const compose = event.target.closest("[data-compose]")
@@ -3193,8 +3266,8 @@ async function saveTovou() {
   const added = await filesFromInput(state.draftFiles)
   const files = [...(state.keptFiles || []), ...added].slice(0, 9)
   if (!body && !files.length) return alert("先写一句，或放一张照片")
-  const when = state.draftWhen ? new Date(`${state.draftWhen}T12:00:00`).getTime() : Date.now()
   const prev = state.editTovouId ? state.entries.find((item) => item.id === state.editTovouId) : null
+  const now = Date.now()
   const btn = $("t-save")
   if (btn) {
     btn.disabled = true
@@ -3203,14 +3276,15 @@ async function saveTovou() {
   try {
     await persistEntry({
       id: prev ? prev.id : uid("e"),
+      objectId: prev?.objectId,
       type: "toyou",
       title: "想你",
       body,
       who: "words",
-      dated: !!state.draftWhen,
+      dated: false,
       dateId: "",
-      happenedAt: when,
-      createdAt: prev ? prev.createdAt : Date.now(),
+      happenedAt: prev ? (prev.happenedAt || prev.createdAt || now) : now,
+      createdAt: prev ? (prev.createdAt || prev.happenedAt || now) : now,
       files
     })
     await loadAll()
@@ -3220,11 +3294,12 @@ async function saveTovou() {
     stopTaleTimer()
     state.tale = { book: "us", phase: "wall", index: 0, scenes: [] }
     render()
+    flashNote(prev ? "已改好" : "已发表")
   } catch (error) {
     alert(error.message || "没能放进想你")
     if (btn) {
       btn.disabled = false
-      btn.textContent = "放进想你"
+      btn.textContent = prev ? "改好了" : "发表"
     }
   }
 }
