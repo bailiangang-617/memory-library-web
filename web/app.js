@@ -38,8 +38,6 @@ const state = {
   draftBody: "",
   draftDateId: "",
   archive: "",
-  albumYear: 0,
-  albumMonth: "",
   foldOpen: {},
   editDateId: "",
   editTovouId: "",
@@ -316,7 +314,7 @@ function isBackdrop(entry) {
   return entry.id === "e_site_backdrop" || String(entry.body || "").includes("<!--backdrop-->")
 }
 
-const BGM_DEFAULT_ID = "default"
+const BGM_FLOWERS_ID = "flowers"
 const BGM_MAX_TRACKS = 8
 const BGM_MAX_BYTES = 12 * 1024 * 1024
 
@@ -328,8 +326,8 @@ function bgmEntry() {
   return state.entries.find(isBgm)
 }
 
-function defaultBgmUrl() {
-  return "./bgm-zi.mp3?v=20260912k"
+function flowersBgmUrl() {
+  return "./bgm-flowers.mp3?v=20261201a"
 }
 
 function bgmActiveFromEntry(entry) {
@@ -370,10 +368,11 @@ function bgmTracks() {
     custom: true
   })).filter((item) => item.url)
   return [{
-    id: BGM_DEFAULT_ID,
-    name: "Love Theme",
-    url: defaultBgmUrl(),
-    custom: false
+    id: BGM_FLOWERS_ID,
+    name: "那些花儿 · 范玮琪",
+    url: flowersBgmUrl(),
+    custom: false,
+    credit: "范玮琪 · 那些花儿"
   }].concat(custom)
 }
 
@@ -384,8 +383,9 @@ function bgmActiveId() {
   if (session && ids.has(session)) return session
   const stored = bgmActiveFromEntry(bgmEntry())
   if (stored && ids.has(stored)) return stored
-  if (tracks.length > 1) return tracks[1].id
-  return BGM_DEFAULT_ID
+  const mine = tracks.find((item) => item.custom)
+  if (mine) return mine.id
+  return BGM_FLOWERS_ID
 }
 
 function bgmCurrent() {
@@ -414,7 +414,7 @@ function applyBgm() {
   const track = bgmCurrent()
   const next = track.url
   if (btn) {
-    btn.title = track.custom ? `${track.name}（你放上来的）` : "Peter Eastman · Love Theme（CC BY 3.0）"
+    btn.title = track.custom ? `${track.name}（你放上来的）` : track.credit
     btn.setAttribute("aria-label", `背景音乐 ${track.name}`)
   }
   updateBgmDock()
@@ -805,7 +805,7 @@ async function clearBgm() {
   bgmFiles(prev).forEach((file) => urlCache.delete(file.id))
   if (Cloud.on()) await Cloud.remove(prev)
   else await deleteEntry(prev.id)
-  rememberBgmTrack(BGM_DEFAULT_ID)
+  rememberBgmTrack(BGM_FLOWERS_ID)
   await loadAll()
   applyBgm()
   startBgm()
@@ -1367,6 +1367,8 @@ function draftPreviewHtml(emptyText) {
 }
 
 function render() {
+  window.clearInterval(albumWander)
+  albumWander = 0
   stashForm()
   applyBackdrop()
   applyBgm()
@@ -1376,8 +1378,7 @@ function render() {
     add: ["写下", "把那天再放进来"],
     dates: ["纪念", "见面多久，下一次还有几天"],
     toyou: ["想你", "想对他说、还没说出口的话"],
-    year: ["这一年我们", "把走过的日子收成一册"],
-    album: ["相册", "按月翻，不必一次看完"]
+    year: ["这一年我们", "把走过的日子收成一册"]
   }
   if (state.tab === "her") state.tab = "us"
   if (!canWrite() && state.tab === "add") state.tab = "us"
@@ -1474,72 +1475,49 @@ function allUsDays() {
 }
 
 function wallSampleDays(days) {
-  const cap = 24
-  if (days.length <= cap) return days
-  const recent = days.slice(0, 8)
-  const rest = days.slice(8)
-  const need = cap - recent.length
-  const stored = String(sessionStorage.getItem("om_wall_pick") || "").split(",").filter(Boolean)
-  const byKey = Object.fromEntries(rest.map((day) => [day.key, day]))
-  const kept = stored.map((key) => byKey[key]).filter(Boolean)
-  const missing = rest.filter((day) => !kept.some((item) => item.key === day.key))
-  const fill = kept.concat(shuffleList(missing)).slice(0, need)
-  sessionStorage.setItem("om_wall_pick", fill.map((day) => day.key).join(","))
-  return recent.concat(fill)
+  return days.slice(0, Math.min(12, days.length))
 }
 
-function albumTileHtml(day) {
+function albumTileHtml(day, opts = {}) {
   const media = dayMedia(day)
-  return `<button class="album-tile" data-day="${day.key}" type="button">
+  const title = prettyTitle(day.entries[0] || {})
+  const featured = !!opts.featured
+  return `<button class="album-tile${featured ? " is-featured" : ""}${opts.fresh ? " is-fresh" : ""}${opts.recent ? " is-recent" : ""}" data-day="${day.key}" type="button">
     ${thumbMedia(media[0] && media[0].file, media.length)}
+    ${featured && title ? `<span class="album-cap">${escapeHtml(title)}</span>` : ""}
+    ${opts.fresh ? `<i class="album-fresh">新</i>` : ""}
   </button>`
 }
 
 function albumIndexHtml(days) {
   if (!days.length) return ""
-  const first = days.slice(0, 9)
-  const rest = days.slice(9)
-  const earlier = !!state.openYears.earlier
-  return `<div class="album-index">
-    <div class="album-grid">${first.map((day) => albumTileHtml(day)).join("")}</div>
-    ${rest.length ? `<button class="album-more" data-act="toggle-earlier" type="button">${earlier ? "收起更早" : `更早 ${rest.length} 组`}</button>` : ""}
-    ${earlier && rest.length ? `<div class="album-grid">${rest.map((day) => albumTileHtml(day)).join("")}</div>` : ""}
+  return `<div class="album-index" data-album>
+    <div class="album-grid album-rest">${days.map((day, i) => albumTileHtml(day, {
+      featured: i < 3,
+      fresh: i === 0,
+      recent: i > 0 && i < 4
+    })).join("")}</div>
   </div>`
 }
 
-function albumGroups(days) {
-  const years = []
-  const yearMap = {}
-  for (const day of days) {
-    const date = new Date(day.at || Date.now())
-    const year = date.getFullYear()
-    const monthKey = `${year}-${archivePad(date.getMonth() + 1)}`
-    if (!yearMap[year]) {
-      yearMap[year] = { year, months: [] }
-      years.push(yearMap[year])
-    }
-    const block = yearMap[year]
-    let month = block.months[block.months.length - 1]
-    if (!month || month.key !== monthKey) {
-      month = {
-        key: monthKey,
-        label: `${date.getMonth() + 1}月`,
-        fullLabel: `${year}年${date.getMonth() + 1}月`,
-        days: []
-      }
-      block.months.push(month)
-    }
-    month.days.push(day)
-  }
-  return years
+// 墙面第一行固定放“最近上传”的 FRESH_ROW_SIZE 个照片集，其余的依次分到后面的行
+const FRESH_ROW_SIZE = 12
+
+function wallRows(items, rows, leadSize) {
+  if (!leadSize || rows < 2) return splitRows(items, rows).map((row) => ({ row, fresh: false }))
+  const lead = items.slice(0, leadSize)
+  const rest = items.slice(leadSize)
+  const out = [{ row: lead, fresh: true }]
+  if (rest.length) splitRows(rest, rows - 1).forEach((row) => out.push({ row, fresh: false }))
+  return out
 }
 
-function wallHtml(items, htmlFn, rows = 3) {
+function wallHtml(items, htmlFn, rows = 3, leadSize = 0) {
   if (!items.length) return ""
   return `<div class="wall" data-wall>
-    ${splitRows(items, rows).map((row, i) => {
-      const inner = row.map(htmlFn).join("")
-      return `<div class="track" data-track data-dir="${i % 2 ? 1 : -1}" data-speed="${20 + (i % 3) * 6}">
+    ${wallRows(items, rows, leadSize).map(({ row, fresh }, i) => {
+      const inner = row.map((item) => htmlFn(item, { fresh })).join("")
+      return `<div class="track${fresh ? " is-fresh-row" : ""}" data-track data-dir="${i % 2 ? 1 : -1}" data-speed="${20 + (i % 3) * 6}">
         <div class="track-set">${inner}</div>
         <div class="track-set" aria-hidden="true">${inner}</div>
       </div>`
@@ -1860,12 +1838,13 @@ function renderTale() {
   showTaleScene()
 }
 
-function capsuleHtml(day) {
+function capsuleHtml(day, opts = {}) {
   const media = dayMedia(day)
   const letter = media.length === 0
   const cover = media[0]
-  return `<button class="capsule ${letter ? "is-letter" : ""}" data-day="${day.key}" type="button">
+  return `<button class="capsule ${letter ? "is-letter" : ""}${opts.fresh ? " is-fresh" : ""}" data-day="${day.key}" type="button">
     <span class="film">
+      ${opts.fresh ? `<i class="capsule-fresh">新</i>` : ""}
       ${thumbMedia(cover && cover.file, media.length)}
       <span class="film-cap"><i>${escapeHtml(prettyTitle(day.entries[0]) || "")}</i></span>
     </span>
@@ -2209,15 +2188,14 @@ function openDaySheet(key) {
 }
 
 function renderUs() {
+  if (state.archive === "album") state.archive = ""
   if (state.archive === "year") return renderYearbook()
-  if (state.archive === "album") return renderAlbum()
   if (state.archive === "dates") return renderDates()
   if (state.archive === "toyou") return renderToyous()
   if (state.tale.book === "us" && (state.tale.phase === "intro" || state.tale.phase === "play")) {
     return renderTale()
   }
   const days = allUsDays()
-  const wallDays = wallSampleDays(days)
   $("main").innerHTML = `
     <section class="book-head">
       <div class="book-head-nav">
@@ -2226,48 +2204,9 @@ function renderUs() {
         <button class="link quiet" data-act="relock" type="button">换口令</button>
       </div>
     </section>
-    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(wallDays, capsuleHtml, 3)}${albumIndexHtml(days)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
+    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(days, capsuleHtml, 4, FRESH_ROW_SIZE)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
   `
   bindWalls()
-}
-
-function renderAlbum() {
-  const days = allUsDays()
-  const years = albumGroups(days)
-  if (!years.length) {
-    $("main").innerHTML = `
-      <section class="book-head">
-        <div class="book-head-nav">
-          <button class="cover-mark" data-act="close-archive" type="button">回到我们</button>
-          <h2 class="cover-name">相册</h2>
-          <span></span>
-        </div>
-      </section>
-      <div class="empty"><p>还没有可以翻的一组。</p></div>
-    `
-    return
-  }
-  const year = years.some((item) => item.year === state.albumYear) ? state.albumYear : years[0].year
-  state.albumYear = year
-  const block = years.find((item) => item.year === year) || years[0]
-  const monthKey = block.months.some((item) => item.key === state.albumMonth) ? state.albumMonth : block.months[0].key
-  state.albumMonth = monthKey
-  const month = block.months.find((item) => item.key === monthKey) || block.months[0]
-  $("main").innerHTML = `
-    <section class="book-head">
-      <div class="book-head-nav">
-        <button class="cover-mark" data-act="close-archive" type="button">回到我们</button>
-        <h2 class="cover-name">相册</h2>
-        <span></span>
-      </div>
-    </section>
-    <div class="album-page">
-      ${years.length > 1 ? `<div class="archive-row">${years.map((item) => `<button class="archive-chip ${item.year === year ? "on" : ""}" data-act="album-year" data-key="${item.year}" type="button">${item.year}年</button>`).join("")}</div>` : ""}
-      <div class="archive-row album-months">${block.months.map((item) => `<button class="archive-chip ${item.key === month.key ? "on" : ""}" data-act="album-month" data-key="${escapeHtml(item.key)}" type="button">${escapeHtml(item.label)} · ${item.days.length}</button>`).join("")}</div>
-      <p class="cover-line">${escapeHtml(month.fullLabel)} · ${month.days.length} 组</p>
-      <div class="album-grid">${month.days.map((day) => albumTileHtml(day)).join("")}</div>
-    </div>
-  `
 }
 
 function renderYearbook() {
@@ -2426,7 +2365,7 @@ function renderAdd() {
       <ul class="bgm-list">
         ${bgmTracks().map((track) => `
           <li class="${track.id === bgmActiveId() ? "on" : ""}">
-            <button class="bgm-pick" data-act="play-bgm" data-id="${escapeHtml(track.id)}" type="button">${escapeHtml(track.name)}${track.custom ? "" : "（默认）"}</button>
+            <button class="bgm-pick" data-act="play-bgm" data-id="${escapeHtml(track.id)}" type="button">${escapeHtml(track.name)}${track.custom ? "" : "（内置）"}</button>
             ${track.id === bgmActiveId() ? `<span class="bgm-now">正在听</span>` : ""}
             ${track.custom ? `<button class="btn plain bgm-drop" data-act="remove-bgm" data-id="${escapeHtml(track.id)}" type="button">去掉</button>` : ""}
           </li>
@@ -2596,6 +2535,7 @@ function isTrial(entry) {
 }
 
 let lingerWait = 0
+let albumWander = 0
 const trackSeeds = new WeakMap()
 
 function updateLinger() {
@@ -2678,6 +2618,32 @@ function bindWalls() {
     }
   })
   window.setTimeout(updateLinger, 80)
+}
+
+function bindAlbumMotion() {
+  window.clearInterval(albumWander)
+  albumWander = 0
+  const album = document.querySelector("[data-album]")
+  if (!album || prefersQuietMotion()) return
+  const featured = Array.from(album.querySelectorAll(".album-tile.is-featured"))
+  const rest = Array.from(album.querySelectorAll(".album-tile:not(.is-featured)"))
+  rest.forEach((el, i) => {
+    el.style.animationDelay = `${Math.min(i, 18) * 0.05}s`
+  })
+  if (featured.length > 1) featured[0].classList.add("is-awake")
+  if (!featured.length && rest.length < 2) return
+  let featuredAt = 0
+  let restAt = 0
+  albumWander = window.setInterval(() => {
+    if (featured.length > 1) {
+      featuredAt = (featuredAt + 1) % featured.length
+      featured.forEach((el, i) => el.classList.toggle("is-awake", i === featuredAt))
+    }
+    if (rest.length > 1) {
+      restAt = (restAt + 1 + Math.floor(Math.random() * 2)) % rest.length
+      rest.forEach((el, i) => el.classList.toggle("is-awake", i === restAt))
+    }
+  }, 2200)
 }
 
 function queueLinger(immediate) {
@@ -3076,24 +3042,6 @@ async function onMainClick(event) {
     state.archive = "year"
     stopTaleTimer()
     state.tale = { book: "us", phase: "wall", index: 0, scenes: [] }
-    render()
-    return
-  }
-  if (act.dataset.act === "open-album") {
-    state.archive = "album"
-    stopTaleTimer()
-    state.tale = { book: "us", phase: "wall", index: 0, scenes: [] }
-    render()
-    return
-  }
-  if (act.dataset.act === "album-year") {
-    state.albumYear = Number(act.dataset.key)
-    state.albumMonth = ""
-    render()
-    return
-  }
-  if (act.dataset.act === "album-month") {
-    state.albumMonth = act.dataset.key || ""
     render()
     return
   }
