@@ -1844,7 +1844,6 @@ function capsuleHtml(day, opts = {}) {
   const cover = media[0]
   return `<button class="capsule ${letter ? "is-letter" : ""}${opts.fresh ? " is-fresh" : ""}" data-day="${day.key}" type="button">
     <span class="film">
-      ${opts.fresh ? `<i class="capsule-fresh">新</i>` : ""}
       ${thumbMedia(cover && cover.file, media.length)}
       <span class="film-cap"><i>${escapeHtml(prettyTitle(day.entries[0]) || "")}</i></span>
     </span>
