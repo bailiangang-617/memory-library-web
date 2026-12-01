@@ -519,6 +519,11 @@ body.is-view [data-act="clear-bgm"] {
   color: var(--gold);
   font-size: 12px;
 }
+.bgm-def {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 12px;
+}
 .bgm-drop {
   flex: 0 0 auto;
   width: auto;
