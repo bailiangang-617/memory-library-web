@@ -1291,24 +1291,33 @@ function addDraftFiles(list, max) {
   })
 }
 
-function momentGridHtml() {
+function momentThumb(file, url) {
+  const mime = file.mime || file.type || ""
+  if (mime.startsWith("video/")) return `<video src="${url}" muted playsinline></video>`
+  return `<img src="${url}" alt="" />`
+}
+
+function momentGridHtml(options = {}) {
+  const inputId = options.inputId || "t-files"
+  const accept = options.accept || "image/*"
+  const max = options.max == null ? 9 : options.max
   const kept = state.keptFiles || []
   const cells = kept.map((file, i) => `
     <div class="moment-cell">
-      <img src="${fileUrl(file)}" alt="" />
+      ${momentThumb(file, fileUrl(file))}
       <button type="button" data-act="remove-kept" data-i="${i}" aria-label="去掉">×</button>
     </div>
   `)
-  state.draftFiles.slice(0, Math.max(0, 9 - kept.length)).forEach((file, i) => {
+  state.draftFiles.slice(0, Math.max(0, max - kept.length)).forEach((file, i) => {
     cells.push(`
       <div class="moment-cell">
-        <img src="${state.draftUrls[i]}" alt="" />
+        ${momentThumb(file, state.draftUrls[i])}
         <button type="button" data-draft-remove="${i}" aria-label="去掉">×</button>
       </div>
     `)
   })
-  if (kept.length + state.draftFiles.length < 9) {
-    cells.push(`<label class="moment-cell add" aria-label="添加照片">+<input id="t-files" type="file" accept="image/*" multiple /></label>`)
+  if (kept.length + state.draftFiles.length < max) {
+    cells.push(`<label class="moment-cell add" aria-label="添加照片">+<input id="${inputId}" type="file" accept="${accept}" multiple /></label>`)
   }
   return `<div class="moment-grid">${cells.join("")}</div>`
 }
@@ -2287,12 +2296,10 @@ function renderAdd() {
       <input id="f-title" class="input" placeholder="这一集想叫什么，比如 海边那天下午" value="${escapeHtml(state.draftTitle || "")}" />
       <textarea id="f-body" maxlength="${BODY_MAX}" placeholder="写给她看的话，点开会在照片旁边。">${escapeHtml(state.draftBody || "")}</textarea>
       <p id="f-count" class="body-count">${Math.min((state.draftBody || "").length, BODY_MAX)} / ${BODY_MAX}</p>
-      <label class="btn ghost file-btn">${state.draftFiles.length ? "再放入照片或视频" : "放入照片或视频"}<input id="f-files" type="file" accept="image/*,video/*" multiple /></label>
-      ${draftPreviewHtml("选一组照片或视频即可。")}
+      ${momentGridHtml({ inputId: "f-files", accept: "image/*,video/*" })}
       <button class="btn primary" id="f-save" type="button">放进我们的册子</button>
     </section>
     <section class="card form">
-      <p class="muted">封面背景是屏幕上方一条横幅。选好照片后，会标出这台设备上实际能看见的范围，你再拖框裁好。</p>
       ${backdropUrl() ? `<img class="backdrop-pick" src="${backdropUrl()}" alt="" />` : ""}
       <div class="row-btns">
         <label class="btn ghost file-btn">换封面背景<input id="f-backdrop" type="file" accept="image/*" /></label>
@@ -2300,7 +2307,6 @@ function renderAdd() {
       </div>
     </section>
     <section class="card form">
-      <p class="muted">可以放多首。点歌名设为打开册子时默认在听的那首；翻开后左下角 ♪ 两边也能切换。先把 MP3 存到「文件」或「下载」，弹出窗口里请选「文件」，不要选「音乐」。</p>
       <ul class="bgm-list">
         ${bgmTracks().map((track) => `
           <li class="${track.id === bgmActiveId() ? "on" : ""}">
@@ -3225,7 +3231,7 @@ async function onMainChange(event) {
     return
   }
   if ((input.id === "f-files" || input.id === "f-camera" || input.id === "t-files") && input.files?.length) {
-    const max = input.id === "t-files" ? Math.max(0, 9 - (state.keptFiles || []).length) : undefined
+    const max = (input.id === "t-files" || input.id === "f-files") ? Math.max(0, 9 - (state.keptFiles || []).length) : undefined
     addDraftFiles(input.files, max)
     input.value = ""
     render()

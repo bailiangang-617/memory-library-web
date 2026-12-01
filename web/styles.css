@@ -1681,7 +1681,8 @@ body.is-tale .film-cap {
   overflow: hidden;
   background: #f0e8f4;
 }
-.moment-cell img {
+.moment-cell img,
+.moment-cell video {
   display: block;
   width: 100%;
   height: 100%;
