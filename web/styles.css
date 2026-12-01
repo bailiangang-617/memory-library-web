@@ -814,7 +814,8 @@ body.has-backdrop .wall-line {
 .album-tile .thumb-count {
   opacity: 1;
 }
-.album-more {
+.album-more,
+.album-door {
   display: block;
   width: 100%;
   margin: 10px 0 4px;
@@ -823,6 +824,21 @@ body.has-backdrop .wall-line {
   color: var(--muted);
   letter-spacing: 0.16em;
   font-size: 13px;
+}
+.album-door {
+  flex: 0 0 auto;
+  margin: 8px auto 18px;
+  padding: 8px 0 20px;
+}
+.album-page {
+  padding: 4px 16px 28px;
+}
+.album-page .cover-line {
+  margin: 0 0 12px;
+  letter-spacing: 0.08em;
+}
+.album-months {
+  margin-top: 0;
 }
 .track {
   display: flex;
