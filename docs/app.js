@@ -2279,34 +2279,16 @@ function renderToyous() {
 }
 
 function renderAdd() {
-  if (state.compose === "video" || state.compose === "toyou") state.compose = "photo"
+  state.compose = "photo"
   state.about = "us"
-  const type = state.compose
-  const kinds = KINDS
-  const letterAccept = "image/*,.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
   $("main").innerHTML = `
     <button class="cover-mark" data-tab="us" type="button">回到我们</button>
-    <div class="compose-types">
-      ${kinds.map((item) => `<button class="btn ${type === item.type ? "primary" : "plain"}" data-compose="${item.type}" type="button">${item.label}</button>`).join("")}
-    </div>
     <section class="card form">
-      <p class="muted">不必按年份传。这一组就是一集，会放到照片墙上。日子可空。</p>
-      <input id="f-title" class="input" placeholder="${titlePlaceholder(type)}" value="${escapeHtml(state.draftTitle || "")}" />
-      <label class="muted">日子，可空</label>
-      <input id="f-when" class="input" type="date" value="${escapeHtml(state.draftWhen || "")}" />
-      <textarea id="f-body" maxlength="${BODY_MAX}" placeholder="${bodyPlaceholder(type)}">${escapeHtml(state.draftBody || "")}</textarea>
+      <input id="f-title" class="input" placeholder="这一集想叫什么，比如 海边那天下午" value="${escapeHtml(state.draftTitle || "")}" />
+      <textarea id="f-body" maxlength="${BODY_MAX}" placeholder="写给她看的话，点开会在照片旁边。">${escapeHtml(state.draftBody || "")}</textarea>
       <p id="f-count" class="body-count">${Math.min((state.draftBody || "").length, BODY_MAX)} / ${BODY_MAX}</p>
-      ${type === "photo" ? `<label class="btn ghost file-btn">${state.draftFiles.length ? "再放入照片或视频" : "放入照片或视频"}<input id="f-files" type="file" accept="image/*,video/*" multiple /></label>` : ""}
-      ${type === "chat" ? `<label class="btn ghost file-btn">放入电脑上导出的 txt / html<input id="f-chatfile" type="file" accept=".txt,.html,.htm,text/plain,text/html" /></label>
-        <p class="muted">网页也读不到微信。完整记录请先在手机把这一聊「导出到电脑」，再用 WeFlow / 留痕导出文件放到这里。小程序只适合短摘录。</p>` : ""}
-      ${type === "letter" ? `
-        <div class="row-btns">
-          <label class="btn ghost file-btn">拍下手写信<input id="f-camera" type="file" accept="image/*" capture="environment" multiple /></label>
-          <label class="btn ghost file-btn">放入照片、Word 或 PDF<input id="f-files" type="file" accept="${letterAccept}" multiple /></label>
-        </div>
-      ` : ""}
-      ${type === "photo" ? draftPreviewHtml("随便选一组即可，不必按时间顺序。有拍摄时间的会落到那一年。") : ""}
-      ${type === "letter" ? draftPreviewHtml("可只写信，也可拍多页手写，或放入 Word、PDF。") : ""}
+      <label class="btn ghost file-btn">${state.draftFiles.length ? "再放入照片或视频" : "放入照片或视频"}<input id="f-files" type="file" accept="image/*,video/*" multiple /></label>
+      ${draftPreviewHtml("选一组照片或视频即可。")}
       <button class="btn primary" id="f-save" type="button">放进我们的册子</button>
     </section>
     <section class="card form">
@@ -3296,37 +3278,24 @@ async function saveTovou() {
 }
 
 async function saveCompose() {
-  const type = state.compose === "toyou" ? "photo" : state.compose
+  state.compose = "photo"
   stashForm()
-  const title = (state.draftTitle || "").trim() || kindLabel(type)
-  const when = state.draftWhen ? new Date(`${state.draftWhen}T12:00:00`).getTime() : Date.now()
+  const title = (state.draftTitle || "").trim() || "照片集"
   const body = (state.draftBody || "").trim().slice(0, BODY_MAX)
-  let files = []
-  if (type === "photo" || type === "letter" || type === "video" || type === "toyou") {
-    files = await filesFromInput(state.draftFiles)
-  }
-  if ((type === "photo" || type === "video") && !files.length) {
-    return alert("请先放入照片或视频")
-  }
-  if (type === "letter" && !files.length && !body) {
-    return alert("请先写下这封信，或放入文件")
-  }
-  if ((type === "chat" || type === "note" || type === "toyou") && !body) {
-    return alert(type === "toyou" ? "先写一句想对她说的" : "请先写一点")
-  }
-  const who = type === "photo" || type === "video" ? "us" : "words"
-  const dated = type === "toyou" ? !!state.draftWhen : true
+  const files = await filesFromInput(state.draftFiles)
+  if (!files.length) return alert("请先放入照片或视频")
+  const now = Date.now()
   const entry = {
     id: uid("e"),
-    type,
-    title: type === "toyou" ? "想你" : title,
+    type: "photo",
+    title,
     body,
-    who,
-    dated,
-    dateId: type === "toyou" ? (state.draftDateId || "") : "",
-    happenedAt: when,
-    createdAt: Date.now(),
-    files: type === "toyou" ? files.slice(0, 9) : files
+    who: "us",
+    dated: false,
+    dateId: "",
+    happenedAt: now,
+    createdAt: now,
+    files
   }
   const btn = $("f-save")
   if (btn) {
@@ -3339,16 +3308,16 @@ async function saveCompose() {
     clearDraft()
     state.tab = "us"
     state.about = "us"
-    state.archive = type === "toyou" ? "toyou" : ""
+    state.archive = ""
     stopTaleTimer()
     state.tale = { book: state.tab, phase: "wall", index: 0, scenes: [] }
     render()
-    if (saved && type !== "toyou") openEntrySheet(saved.id)
+    if (saved) openEntrySheet(saved.id)
   } catch (error) {
     alert(error.message || "保存失败")
     if (btn) {
       btn.disabled = false
-      btn.textContent = "放进册子"
+      btn.textContent = "放进我们的册子"
     }
   }
 }
