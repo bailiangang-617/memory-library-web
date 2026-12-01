@@ -1458,9 +1458,56 @@ function splitRows(items, rows) {
   return out
 }
 
-function wallHtml(items, htmlFn) {
+function allUsDays() {
+  return usYearGroups(bookEntries()).flatMap((block) => block.seasons.flatMap((season) => season.days))
+}
+
+function wallSampleDays(days) {
+  const cap = 24
+  if (days.length <= cap) return days
+  const recent = days.slice(0, 8)
+  const rest = days.slice(8)
+  const need = cap - recent.length
+  const stored = String(sessionStorage.getItem("om_wall_pick") || "").split(",").filter(Boolean)
+  const byKey = Object.fromEntries(rest.map((day) => [day.key, day]))
+  const kept = stored.map((key) => byKey[key]).filter(Boolean)
+  const missing = rest.filter((day) => !kept.some((item) => item.key === day.key))
+  const fill = kept.concat(shuffleList(missing)).slice(0, need)
+  sessionStorage.setItem("om_wall_pick", fill.map((day) => day.key).join(","))
+  return recent.concat(fill)
+}
+
+function albumRowHtml(day) {
+  const media = dayMedia(day)
+  const entry = day.entries[0]
+  const title = prettyTitle(entry) || "未题"
+  return `<button class="album-row" data-day="${day.key}" type="button">
+    ${thumbMedia(media[0] && media[0].file, media.length)}
+    <span class="album-copy">
+      <b>${escapeHtml(title)}</b>
+      <em>${escapeHtml(postedAtLabel(entry))}</em>
+    </span>
+  </button>`
+}
+
+function albumIndexHtml(days) {
+  if (!days.length) return ""
+  const years = []
+  for (const day of days) {
+    const year = new Date(day.at || Date.now()).getFullYear()
+    const last = years[years.length - 1]
+    if (!last || last.year !== year) years.push({ year, days: [day] })
+    else last.days.push(day)
+  }
+  const showYear = years.length > 1
+  return `<div class="album-index">${years.map((block) => `
+    ${showYear ? `<p class="album-year">${cnYear(block.year)}</p>` : ""}
+    ${block.days.map((day) => albumRowHtml(day)).join("")}
+  `).join("")}</div>`
+}
+
+function wallHtml(items, htmlFn, rows = 3) {
   if (!items.length) return ""
-  const rows = 4
   return `<div class="wall" data-wall>
     ${splitRows(items, rows).map((row, i) => {
       const inner = row.map(htmlFn).join("")
@@ -2140,7 +2187,8 @@ function renderUs() {
   if (state.tale.book === "us" && (state.tale.phase === "intro" || state.tale.phase === "play")) {
     return renderTale()
   }
-  const days = usYearGroups(bookEntries()).flatMap((block) => block.seasons.flatMap((season) => season.days))
+  const days = allUsDays()
+  const wallDays = wallSampleDays(days)
   $("main").innerHTML = `
     <section class="book-head">
       <div class="book-head-nav">
@@ -2149,7 +2197,7 @@ function renderUs() {
         <button class="link quiet" data-act="relock" type="button">换口令</button>
       </div>
     </section>
-    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(days, capsuleHtml)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
+    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(wallDays, capsuleHtml, 3)}${albumIndexHtml(days)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
   `
   bindWalls()
 }
