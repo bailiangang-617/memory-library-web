@@ -2132,9 +2132,6 @@ function renderUs() {
     return renderTale()
   }
   const days = usYearGroups(bookEntries()).flatMap((block) => block.seasons.flatMap((season) => season.days))
-  const profile = archiveData()
-  const together = daysTogetherSince(profile.togetherSince)
-  const next = nextQuietDate(profile)
   $("main").innerHTML = `
     <section class="book-head">
       <div class="book-head-nav">
@@ -2143,12 +2140,6 @@ function renderUs() {
         <button class="link quiet" data-act="relock" type="button">换口令</button>
       </div>
     </section>
-    <div class="archive-row">
-      <button class="archive-chip" data-act="open-yearbook" type="button">这一年我们</button>
-      <button class="archive-chip" data-act="open-dates" type="button">${together ? `见面 ${together} 天` : "纪念"}</button>
-      <button class="archive-chip" data-act="open-toyou" type="button">想你</button>
-      ${next ? `<span class="archive-next">${escapeHtml(next.title)} · ${escapeHtml(next.countdown)}</span>` : ""}
-    </div>
     ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(days, capsuleHtml)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
   `
   bindWalls()
