@@ -42,6 +42,8 @@ const state = {
   editDateId: "",
   editTovouId: "",
   draftToyouTitle: "",
+  editComposeId: "",
+  recentShown: 6,
   keptFiles: [],
   tale: { book: "", phase: "wall", index: 0, scenes: [] }
 }
@@ -1466,6 +1468,7 @@ function clearDraft() {
   state.draftDateId = ""
   state.editTovouId = ""
   state.draftToyouTitle = ""
+  state.editComposeId = ""
   state.keptFiles = []
 }
 
@@ -1492,7 +1495,7 @@ function momentGridHtml(options = {}) {
   const kept = state.keptFiles || []
   const cells = kept.map((file, i) => `
     <div class="moment-cell">
-      ${momentThumb(file, fileUrl(file))}
+      ${thumbSrc(file) ? `<img src="${escapeHtml(thumbSrc(file))}" alt="" />` : momentThumb(file, fileUrl(file))}
       <button type="button" data-act="remove-kept" data-i="${i}" aria-label="去掉">×</button>
     </div>
   `)
@@ -2534,18 +2537,62 @@ function renderToyous() {
   `
 }
 
+function recentCoverHtml(file) {
+  if (!file) return `<span class="thumb-empty">字</span>`
+  const small = thumbSrc(file)
+  if (small) return `<img src="${escapeHtml(small)}" data-full="${escapeHtml(fileUrl(file))}" onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}" alt="" loading="lazy" decoding="async" />`
+  if (file.mime.startsWith("video/")) return `<span class="thumb-empty">▶</span>`
+  return `<img src="${escapeHtml(fileUrl(file))}" alt="" loading="lazy" decoding="async" />`
+}
+
+// 写下页底部：最近放进来的几组，方便回头改字、改照片、看上传时间
+function recentComposeHtml() {
+  const list = bookEntries()
+    .filter((entry) => entry.type === "photo" || entry.type === "video")
+    .sort((a, b) => addedAt(b) - addedAt(a))
+  if (!list.length) return ""
+  const shown = list.slice(0, state.recentShown)
+  return `<section class="card form recent-writes">
+    <h3 class="recent-head">最近写下</h3>
+    <ul class="recent-list">${shown.map((entry) => {
+      const media = mediaFiles(entry)
+      const id = escapeHtml(entry.id)
+      return `<li class="recent-item${entry.id === state.editComposeId ? " is-editing" : ""}">
+        <button class="recent-open" data-act="open-recent" data-id="${id}" type="button">
+          <span class="recent-thumb">${recentCoverHtml(media[0])}</span>
+          <span class="recent-text">
+            <b>${escapeHtml(prettyTitle(entry) || "照片集")}</b>
+            <em>${escapeHtml(formatStamp(addedAt(entry)))} · ${media.length} 张</em>
+          </span>
+        </button>
+        <span class="recent-ops">
+          <button class="link quiet" data-act="edit-compose" data-id="${id}" type="button">改</button>
+          <button class="link quiet" data-act="delete" data-id="${id}" type="button">去掉</button>
+        </span>
+      </li>`
+    }).join("")}</ul>
+    ${list.length > shown.length ? `<button class="btn plain" data-act="more-recent" type="button">再看更多（还有 ${list.length - shown.length} 组）</button>` : ""}
+  </section>`
+}
+
 function renderAdd() {
   state.compose = "photo"
   state.about = "us"
+  const editing = state.editComposeId ? state.entries.find((item) => item.id === state.editComposeId) : null
   $("main").innerHTML = `
     <button class="cover-mark" data-tab="us" type="button">回到我们</button>
     <section class="card form">
+      ${editing ? `<p class="muted compose-editing">正在改：${escapeHtml(prettyTitle(editing) || "照片集")}</p>` : ""}
       <input id="f-title" class="input" placeholder="这一集想叫什么，比如 海边那天下午" value="${escapeHtml(state.draftTitle || "")}" />
       <textarea id="f-body" maxlength="${BODY_MAX}" placeholder="写给她看的话，点开会在照片旁边。">${escapeHtml(state.draftBody || "")}</textarea>
       <p id="f-count" class="body-count">${Math.min((state.draftBody || "").length, BODY_MAX)} / ${BODY_MAX}</p>
       ${momentGridHtml({ inputId: "f-files", accept: "image/*,video/*" })}
-      <button class="btn primary" id="f-save" type="button">放进我们的册子</button>
+      ${editing ? `<div class="row-btns">
+        <button class="btn plain" data-act="cancel-edit-compose" type="button">不改了</button>
+        <button class="btn primary" id="f-save" type="button">改好了</button>
+      </div>` : `<button class="btn primary" id="f-save" type="button">放进我们的册子</button>`}
     </section>
+    ${recentComposeHtml()}
     <section class="card form">
       ${backdropUrl() ? `<img class="backdrop-pick" src="${backdropUrl()}" alt="" />` : ""}
       <div class="row-btns">
@@ -3261,6 +3308,34 @@ async function onMainClick(event) {
     render()
     return
   }
+  if (act.dataset.act === "open-recent") {
+    openEntrySheet(act.dataset.id)
+    return
+  }
+  if (act.dataset.act === "more-recent") {
+    stashForm()
+    state.recentShown += 6
+    render()
+    return
+  }
+  if (act.dataset.act === "edit-compose") {
+    const entry = state.entries.find((item) => item.id === act.dataset.id)
+    if (!entry) return
+    clearDraft()
+    state.editComposeId = entry.id
+    state.draftTitle = editTitleValue(entry)
+    state.draftBody = entry.body || ""
+    state.keptFiles = mediaFiles(entry).slice(0, 9)
+    render()
+    $("f-title")?.focus()
+    $("f-title")?.scrollIntoView({ block: "center", behavior: "smooth" })
+    return
+  }
+  if (act.dataset.act === "cancel-edit-compose") {
+    clearDraft()
+    render()
+    return
+  }
   if (act.dataset.act === "edit-toyou") {
     const entry = state.entries.find((item) => item.id === act.dataset.id)
     if (!entry) return
@@ -3384,7 +3459,7 @@ async function onMainClick(event) {
     }
     return
   }
-  if (!canWrite() && ["edit-words", "use-backdrop", "clear-backdrop", "pick-bgm", "remove-bgm", "clear-bgm", "delete", "clear-demo", "clear", "save-edit", "demo", "edit-date", "remove-date", "save-dates", "focus-add-date", "cancel-edit-date", "edit-toyou", "cancel-edit-toyou", "remove-kept"].includes(act.dataset.act)) return
+  if (!canWrite() && ["edit-words", "use-backdrop", "clear-backdrop", "pick-bgm", "remove-bgm", "clear-bgm", "delete", "clear-demo", "clear", "save-edit", "demo", "edit-date", "remove-date", "save-dates", "focus-add-date", "cancel-edit-date", "edit-toyou", "cancel-edit-toyou", "remove-kept", "edit-compose", "cancel-edit-compose"].includes(act.dataset.act)) return
   if (act.dataset.act === "back" || act.dataset.act === "close-sheet") {
     closeSheet()
     return
@@ -3612,31 +3687,37 @@ async function saveCompose() {
   stashForm()
   const title = (state.draftTitle || "").trim() || "照片集"
   const body = (state.draftBody || "").trim().slice(0, BODY_MAX)
+  const prev = state.editComposeId ? state.entries.find((item) => item.id === state.editComposeId) : null
+  const idleLabel = prev ? "改好了" : "放进我们的册子"
   const btn = $("f-save")
   if (btn) {
     if (btn.disabled) return
     btn.disabled = true
     btn.textContent = "正在准备…"
   }
-  const files = await filesFromInput(state.draftFiles, { thumbs: true })
-  if (!files.length) {
+  const added = await filesFromInput(state.draftFiles, { thumbs: true })
+  // 改旧的这一组时：留下的、新加的照片放在一起；信件之类的非照片文件原样保留
+  const others = prev ? (prev.files || []).filter((file) => !(file.mime.startsWith("image/") || file.mime.startsWith("video/"))) : []
+  const files = prev ? [...others, ...(state.keptFiles || []), ...added] : added
+  if (!files.some((file) => file.mime.startsWith("image/") || file.mime.startsWith("video/"))) {
     if (btn) {
       btn.disabled = false
-      btn.textContent = "放进我们的册子"
+      btn.textContent = idleLabel
     }
     return alert("请先放入照片或视频")
   }
   const now = Date.now()
   const entry = {
-    id: uid("e"),
-    type: "photo",
+    id: prev ? prev.id : uid("e"),
+    objectId: prev?.objectId,
+    type: prev ? prev.type : "photo",
     title,
     body,
-    who: "us",
-    dated: false,
-    dateId: "",
-    happenedAt: now,
-    createdAt: now,
+    who: prev ? (prev.who || "us") : "us",
+    dated: prev ? prev.dated : false,
+    dateId: prev ? (prev.dateId || "") : "",
+    happenedAt: prev ? (prev.happenedAt || prev.createdAt || now) : now,
+    createdAt: prev ? (prev.createdAt || prev.happenedAt || now) : now,
     files
   }
   if (btn) btn.textContent = Cloud.on() ? "正在上传…" : "正在保存…"
@@ -3644,6 +3725,11 @@ async function saveCompose() {
     const saved = await persistEntry(entry)
     await loadAll()
     clearDraft()
+    if (prev) {
+      render()
+      flashNote("已改好")
+      return
+    }
     state.tab = "us"
     state.about = "us"
     state.archive = ""
@@ -3655,7 +3741,7 @@ async function saveCompose() {
     alert(error.message || "保存失败")
     if (btn) {
       btn.disabled = false
-      btn.textContent = "放进我们的册子"
+      btn.textContent = idleLabel
     }
   }
 }
