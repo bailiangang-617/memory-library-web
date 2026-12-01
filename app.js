@@ -1365,6 +1365,8 @@ function draftPreviewHtml(emptyText) {
 }
 
 function render() {
+  window.clearInterval(albumWander)
+  albumWander = 0
   stashForm()
   applyBackdrop()
   applyBgm()
@@ -1471,25 +1473,14 @@ function allUsDays() {
 }
 
 function wallSampleDays(days) {
-  const cap = 24
-  if (days.length <= cap) return days
-  const recent = days.slice(0, 8)
-  const rest = days.slice(8)
-  const need = cap - recent.length
-  const stored = String(sessionStorage.getItem("om_wall_pick") || "").split(",").filter(Boolean)
-  const byKey = Object.fromEntries(rest.map((day) => [day.key, day]))
-  const kept = stored.map((key) => byKey[key]).filter(Boolean)
-  const missing = rest.filter((day) => !kept.some((item) => item.key === day.key))
-  const fill = kept.concat(shuffleList(missing)).slice(0, need)
-  sessionStorage.setItem("om_wall_pick", fill.map((day) => day.key).join(","))
-  return recent.concat(fill)
+  return days.slice(0, Math.min(12, days.length))
 }
 
 function albumTileHtml(day, opts = {}) {
   const media = dayMedia(day)
   const title = prettyTitle(day.entries[0] || {})
   const featured = !!opts.featured
-  return `<button class="album-tile${featured ? " is-featured" : ""}${opts.fresh ? " is-fresh" : ""}" data-day="${day.key}" type="button">
+  return `<button class="album-tile${featured ? " is-featured" : ""}${opts.fresh ? " is-fresh" : ""}${opts.recent ? " is-recent" : ""}" data-day="${day.key}" type="button">
     ${thumbMedia(media[0] && media[0].file, media.length)}
     ${featured && title ? `<span class="album-cap">${escapeHtml(title)}</span>` : ""}
     ${opts.fresh ? `<i class="album-fresh">新</i>` : ""}
@@ -1501,9 +1492,9 @@ function albumIndexHtml(days) {
   const fresh = days.slice(0, Math.min(3, days.length))
   const rest = days.slice(fresh.length)
   const latestClass = fresh.length === 1 ? " is-one" : fresh.length === 2 ? " is-pair" : ""
-  return `<div class="album-index">
+  return `<div class="album-index" data-album>
     <div class="album-latest${latestClass}">${fresh.map((day, i) => albumTileHtml(day, { featured: true, fresh: i === 0 })).join("")}</div>
-    ${rest.length ? `<div class="album-grid album-rest">${rest.map((day) => albumTileHtml(day)).join("")}</div>` : ""}
+    ${rest.length ? `<div class="album-grid album-rest">${rest.map((day, i) => albumTileHtml(day, { recent: i < 3 })).join("")}</div>` : ""}
   </div>`
 }
 
@@ -2199,9 +2190,10 @@ function renderUs() {
         <button class="link quiet" data-act="relock" type="button">换口令</button>
       </div>
     </section>
-    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(wallDays, capsuleHtml, 3)}${albumIndexHtml(days)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
+    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(wallDays, capsuleHtml, 2)}${albumIndexHtml(days)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
   `
   bindWalls()
+  bindAlbumMotion()
 }
 
 function renderYearbook() {
@@ -2530,6 +2522,7 @@ function isTrial(entry) {
 }
 
 let lingerWait = 0
+let albumWander = 0
 const trackSeeds = new WeakMap()
 
 function updateLinger() {
@@ -2612,6 +2605,32 @@ function bindWalls() {
     }
   })
   window.setTimeout(updateLinger, 80)
+}
+
+function bindAlbumMotion() {
+  window.clearInterval(albumWander)
+  albumWander = 0
+  const album = document.querySelector("[data-album]")
+  if (!album || prefersQuietMotion()) return
+  const featured = Array.from(album.querySelectorAll(".album-latest .album-tile"))
+  const rest = Array.from(album.querySelectorAll(".album-rest .album-tile"))
+  rest.forEach((el, i) => {
+    el.style.animationDelay = `${Math.min(i, 18) * 0.05}s`
+  })
+  if (featured.length > 1) featured[0].classList.add("is-awake")
+  if (!featured.length && rest.length < 2) return
+  let featuredAt = 0
+  let restAt = 0
+  albumWander = window.setInterval(() => {
+    if (featured.length > 1) {
+      featuredAt = (featuredAt + 1) % featured.length
+      featured.forEach((el, i) => el.classList.toggle("is-awake", i === featuredAt))
+    }
+    if (rest.length > 1) {
+      restAt = (restAt + 1 + Math.floor(Math.random() * 2)) % rest.length
+      rest.forEach((el, i) => el.classList.toggle("is-awake", i === restAt))
+    }
+  }, 2200)
 }
 
 function queueLinger(immediate) {

@@ -834,14 +834,29 @@ body.has-backdrop .wall-line {
 }
 .album-tile.is-featured {
   border-radius: 4px;
+  z-index: 1;
 }
 .album-tile.is-fresh {
-  box-shadow: 0 0 0 1px var(--gold);
+  box-shadow: 0 0 0 1px var(--gold), 0 0 16px rgba(196, 165, 116, 0.28);
+  animation: fresh-glow 2.8s ease-in-out infinite;
+}
+.album-tile.is-recent {
+  box-shadow: 0 0 0 1px rgba(196, 165, 116, 0.55);
+}
+.album-tile.is-awake {
+  z-index: 3;
+  transform: scale(1.04);
+  filter: saturate(1.08);
+  box-shadow: 0 0 0 1px var(--gold), 0 10px 22px rgba(86, 58, 102, 0.16);
 }
 .album-tile .thumb,
 .album-tile .thumb-empty {
   width: 100%;
   height: 100%;
+}
+.album-tile.is-featured .thumb img,
+.album-tile.is-featured .thumb video {
+  animation: album-drift 18s ease-in-out infinite alternate;
 }
 .album-tile .thumb-count {
   opacity: 1;
@@ -874,6 +889,40 @@ body.has-backdrop .wall-line {
   font-style: normal;
   letter-spacing: 0.12em;
   line-height: 18px;
+  animation: fresh-dot 2.2s ease-in-out infinite;
+}
+.album-rest .album-tile {
+  opacity: 0.86;
+  filter: saturate(0.84);
+  animation: album-rise 0.55s ease both;
+  transition: transform 0.45s ease, filter 0.45s ease, opacity 0.45s ease, box-shadow 0.45s ease;
+}
+.album-rest .album-tile.is-awake,
+.album-rest .album-tile.is-recent {
+  opacity: 1;
+  filter: saturate(1.04);
+}
+.album-latest .album-tile {
+  animation: album-rise 0.7s ease both;
+}
+.album-latest .album-tile:nth-child(1) { animation-delay: 0.04s; }
+.album-latest .album-tile:nth-child(2) { animation-delay: 0.12s; }
+.album-latest .album-tile:nth-child(3) { animation-delay: 0.2s; }
+@keyframes album-drift {
+  from { transform: scale(1.08) translate3d(0, 0, 0); }
+  to { transform: scale(1.16) translate3d(-3%, -2%, 0); }
+}
+@keyframes fresh-glow {
+  0%, 100% { box-shadow: 0 0 0 1px var(--gold), 0 0 10px rgba(196, 165, 116, 0.22); }
+  50% { box-shadow: 0 0 0 1px var(--gold), 0 0 22px rgba(196, 165, 116, 0.5); }
+}
+@keyframes fresh-dot {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+@keyframes album-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
 }
 .album-more {
   display: block;
@@ -2335,7 +2384,11 @@ body.has-backdrop .rail-board {
   .form,
   .tale-media.live.drift-a,
   .tale-media.live.drift-b,
-  .tale-bar.run::after {
+  .tale-bar.run::after,
+  .album-tile,
+  .album-tile.is-featured .thumb img,
+  .album-tile.is-featured .thumb video,
+  .album-fresh {
     animation: none !important;
     transition: none !important;
   }
