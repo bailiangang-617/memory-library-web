@@ -314,7 +314,7 @@ function isBackdrop(entry) {
   return entry.id === "e_site_backdrop" || String(entry.body || "").includes("<!--backdrop-->")
 }
 
-const BGM_DEFAULT_ID = "default"
+const BGM_FLOWERS_ID = "flowers"
 const BGM_MAX_TRACKS = 8
 const BGM_MAX_BYTES = 12 * 1024 * 1024
 
@@ -326,8 +326,8 @@ function bgmEntry() {
   return state.entries.find(isBgm)
 }
 
-function defaultBgmUrl() {
-  return "./bgm-zi.mp3?v=20260912k"
+function flowersBgmUrl() {
+  return "./bgm-flowers.mp3?v=20261201a"
 }
 
 function bgmActiveFromEntry(entry) {
@@ -368,10 +368,11 @@ function bgmTracks() {
     custom: true
   })).filter((item) => item.url)
   return [{
-    id: BGM_DEFAULT_ID,
-    name: "Love Theme",
-    url: defaultBgmUrl(),
-    custom: false
+    id: BGM_FLOWERS_ID,
+    name: "那些花儿 · 范玮琪",
+    url: flowersBgmUrl(),
+    custom: false,
+    credit: "范玮琪 · 那些花儿"
   }].concat(custom)
 }
 
@@ -382,8 +383,9 @@ function bgmActiveId() {
   if (session && ids.has(session)) return session
   const stored = bgmActiveFromEntry(bgmEntry())
   if (stored && ids.has(stored)) return stored
-  if (tracks.length > 1) return tracks[1].id
-  return BGM_DEFAULT_ID
+  const mine = tracks.find((item) => item.custom)
+  if (mine) return mine.id
+  return BGM_FLOWERS_ID
 }
 
 function bgmCurrent() {
@@ -412,7 +414,7 @@ function applyBgm() {
   const track = bgmCurrent()
   const next = track.url
   if (btn) {
-    btn.title = track.custom ? `${track.name}（你放上来的）` : "Peter Eastman · Love Theme（CC BY 3.0）"
+    btn.title = track.custom ? `${track.name}（你放上来的）` : track.credit
     btn.setAttribute("aria-label", `背景音乐 ${track.name}`)
   }
   updateBgmDock()
@@ -803,7 +805,7 @@ async function clearBgm() {
   bgmFiles(prev).forEach((file) => urlCache.delete(file.id))
   if (Cloud.on()) await Cloud.remove(prev)
   else await deleteEntry(prev.id)
-  rememberBgmTrack(BGM_DEFAULT_ID)
+  rememberBgmTrack(BGM_FLOWERS_ID)
   await loadAll()
   applyBgm()
   startBgm()
@@ -1498,12 +1500,24 @@ function albumIndexHtml(days) {
   </div>`
 }
 
-function wallHtml(items, htmlFn, rows = 3) {
+// 墙面第一行固定放“最近上传”的 FRESH_ROW_SIZE 个照片集，其余的依次分到后面的行
+const FRESH_ROW_SIZE = 12
+
+function wallRows(items, rows, leadSize) {
+  if (!leadSize || rows < 2) return splitRows(items, rows).map((row) => ({ row, fresh: false }))
+  const lead = items.slice(0, leadSize)
+  const rest = items.slice(leadSize)
+  const out = [{ row: lead, fresh: true }]
+  if (rest.length) splitRows(rest, rows - 1).forEach((row) => out.push({ row, fresh: false }))
+  return out
+}
+
+function wallHtml(items, htmlFn, rows = 3, leadSize = 0) {
   if (!items.length) return ""
   return `<div class="wall" data-wall>
-    ${splitRows(items, rows).map((row, i) => {
-      const inner = row.map(htmlFn).join("")
-      return `<div class="track" data-track data-dir="${i % 2 ? 1 : -1}" data-speed="${20 + (i % 3) * 6}">
+    ${wallRows(items, rows, leadSize).map(({ row, fresh }, i) => {
+      const inner = row.map((item) => htmlFn(item, { fresh })).join("")
+      return `<div class="track${fresh ? " is-fresh-row" : ""}" data-track data-dir="${i % 2 ? 1 : -1}" data-speed="${20 + (i % 3) * 6}">
         <div class="track-set">${inner}</div>
         <div class="track-set" aria-hidden="true">${inner}</div>
       </div>`
@@ -1824,12 +1838,13 @@ function renderTale() {
   showTaleScene()
 }
 
-function capsuleHtml(day) {
+function capsuleHtml(day, opts = {}) {
   const media = dayMedia(day)
   const letter = media.length === 0
   const cover = media[0]
-  return `<button class="capsule ${letter ? "is-letter" : ""}" data-day="${day.key}" type="button">
+  return `<button class="capsule ${letter ? "is-letter" : ""}${opts.fresh ? " is-fresh" : ""}" data-day="${day.key}" type="button">
     <span class="film">
+      ${opts.fresh ? `<i class="capsule-fresh">新</i>` : ""}
       ${thumbMedia(cover && cover.file, media.length)}
       <span class="film-cap"><i>${escapeHtml(prettyTitle(day.entries[0]) || "")}</i></span>
     </span>
@@ -2189,7 +2204,7 @@ function renderUs() {
         <button class="link quiet" data-act="relock" type="button">换口令</button>
       </div>
     </section>
-    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(days, capsuleHtml, 4)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
+    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(days, capsuleHtml, 4, FRESH_ROW_SIZE)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
   `
   bindWalls()
 }
@@ -2350,7 +2365,7 @@ function renderAdd() {
       <ul class="bgm-list">
         ${bgmTracks().map((track) => `
           <li class="${track.id === bgmActiveId() ? "on" : ""}">
-            <button class="bgm-pick" data-act="play-bgm" data-id="${escapeHtml(track.id)}" type="button">${escapeHtml(track.name)}${track.custom ? "" : "（默认）"}</button>
+            <button class="bgm-pick" data-act="play-bgm" data-id="${escapeHtml(track.id)}" type="button">${escapeHtml(track.name)}${track.custom ? "" : "（内置）"}</button>
             ${track.id === bgmActiveId() ? `<span class="bgm-now">正在听</span>` : ""}
             ${track.custom ? `<button class="btn plain bgm-drop" data-act="remove-bgm" data-id="${escapeHtml(track.id)}" type="button">去掉</button>` : ""}
           </li>

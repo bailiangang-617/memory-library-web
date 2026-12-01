@@ -1003,6 +1003,26 @@ body.has-backdrop .wall-line {
   font-size: 12px;
   letter-spacing: 0.2em;
 }
+.capsule-fresh {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 250, 253, 0.94);
+  color: var(--accent);
+  font-size: 10px;
+  font-style: normal;
+  letter-spacing: 0.12em;
+  line-height: 16px;
+}
+.capsule.is-fresh .film {
+  box-shadow: 0 0 0 1px rgba(196, 165, 116, 0.6), 0 8px 18px rgba(86, 58, 102, 0.08);
+}
+.capsule.is-fresh.is-lingering .film {
+  box-shadow: 0 0 0 1px var(--gold), 0 14px 28px rgba(86, 58, 102, 0.16);
+}
 .film-cap {
   position: absolute;
   left: 4px;
