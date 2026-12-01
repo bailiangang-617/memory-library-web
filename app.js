@@ -376,16 +376,27 @@ function bgmTracks() {
   }].concat(custom)
 }
 
-function bgmActiveId() {
+// 打开时默认播放的那首：能写的人以云端为准，只读的人以这台设备为准
+function bgmDefaultId() {
   const tracks = bgmTracks()
   const ids = new Set(tracks.map((item) => item.id))
-  const saved = savedBgmTrack()
-  if (saved && ids.has(saved)) return saved
+  const local = localBgmDefault()
   const stored = bgmActiveFromEntry(bgmEntry())
-  if (stored && ids.has(stored)) return stored
+  const order = canWrite() ? [stored, local] : [local, stored]
+  for (const id of order) {
+    if (id && ids.has(id)) return id
+  }
   const mine = tracks.find((item) => item.custom)
   if (mine) return mine.id
   return BGM_FLOWERS_ID
+}
+
+// 这一次打开里临时换的歌优先，没换过就用默认的
+function bgmActiveId() {
+  const ids = new Set(bgmTracks().map((item) => item.id))
+  const now = sessionStorage.getItem("om_bgm_track")
+  if (now && ids.has(now)) return now
+  return bgmDefaultId()
 }
 
 function bgmCurrent() {
@@ -397,21 +408,23 @@ function bgmUrl() {
   return bgmCurrent().url
 }
 
-// 选过的歌记在这台设备上，关掉再打开也还是它
-function savedBgmTrack() {
+function localBgmDefault() {
   try {
-    return localStorage.getItem("om_bgm_track") || sessionStorage.getItem("om_bgm_track") || ""
+    return localStorage.getItem("om_bgm_default") || ""
   } catch (err) {
     return ""
   }
 }
 
-function rememberBgmTrack(id) {
+function saveLocalBgmDefault(id) {
   try {
-    localStorage.setItem("om_bgm_track", id)
+    localStorage.setItem("om_bgm_default", id)
   } catch (err) {
-    // 隐私模式下存不了，就只记在这一次打开里
+    // 隐私模式下存不了，就只在这一次打开里生效
   }
+}
+
+function rememberBgmTrack(id) {
   sessionStorage.setItem("om_bgm_track", id)
 }
 
@@ -716,6 +729,7 @@ async function persistBgmEntry({ files, activeId }) {
     files
   })
   rememberBgmTrack(activeId)
+  saveLocalBgmDefault(activeId)
   await loadAll()
   applyBgm()
   startBgm()
@@ -753,18 +767,29 @@ async function saveBgm(incoming) {
   })
 }
 
-async function selectBgm(id) {
+// 点歌名：这一次先听它，下次打开还是默认的那首
+function selectBgm(id) {
   rememberBgmTrack(id)
   applyBgm()
   startBgm()
-  if (!canWrite()) return
-  const prev = bgmEntry()
-  if (!prev) return
-  if (bgmActiveFromEntry(prev) === id) return
-  await persistBgmEntry({
-    files: bgmFiles(prev).map(keepBgmFile),
-    activeId: id
-  })
+}
+
+// 设为默认：以后每次打开都先播它
+async function setBgmDefault(id) {
+  rememberBgmTrack(id)
+  saveLocalBgmDefault(id)
+  if (canWrite()) {
+    const prev = bgmEntry()
+    if (!prev || bgmActiveFromEntry(prev) !== id) {
+      await persistBgmEntry({
+        files: prev ? bgmFiles(prev).map(keepBgmFile) : [],
+        activeId: id
+      })
+      return
+    }
+  }
+  applyBgm()
+  startBgm()
 }
 
 function paintBgmList() {
@@ -2384,6 +2409,9 @@ function renderAdd() {
           <li class="${track.id === bgmActiveId() ? "on" : ""}">
             <button class="bgm-pick" data-act="play-bgm" data-id="${escapeHtml(track.id)}" type="button">${escapeHtml(track.name)}${track.custom ? "" : "（内置）"}</button>
             ${track.id === bgmActiveId() ? `<span class="bgm-now">正在听</span>` : ""}
+            ${track.id === bgmDefaultId()
+              ? `<span class="bgm-def">开场默认</span>`
+              : `<button class="btn plain bgm-drop" data-act="default-bgm" data-id="${escapeHtml(track.id)}" type="button">设为默认</button>`}
             ${track.custom ? `<button class="btn plain bgm-drop" data-act="remove-bgm" data-id="${escapeHtml(track.id)}" type="button">去掉</button>` : ""}
           </li>
         `).join("")}
@@ -3216,11 +3244,16 @@ async function onMainClick(event) {
     return
   }
   if (act.dataset.act === "play-bgm") {
+    selectBgm(act.dataset.id)
+    render()
+    return
+  }
+  if (act.dataset.act === "default-bgm") {
     try {
-      await selectBgm(act.dataset.id)
+      await setBgmDefault(act.dataset.id)
       render()
     } catch (error) {
-      alert(error.message || "切歌失败")
+      alert(error.message || "设置失败")
     }
     return
   }
