@@ -795,54 +795,34 @@ body.has-backdrop .wall-line {
   flex: 1 0 auto;
   padding: 4px 16px 18px;
 }
-.album-year {
-  margin: 14px 0 4px;
-  color: var(--gold);
-  font-size: 12px;
-  letter-spacing: 0.28em;
-  font-family: "Songti SC", "STSong", "Noto Serif SC", "SimSun", serif;
+.album-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
 }
-.album-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 10px 0;
+.album-tile {
+  padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
   background: none;
-  color: inherit;
-  text-align: left;
+  aspect-ratio: 1;
 }
-.album-row .thumb,
-.album-row .thumb-empty {
-  flex: 0 0 56px;
-  width: 56px;
-  height: 56px;
+.album-tile .thumb,
+.album-tile .thumb-empty {
+  width: 100%;
+  height: 100%;
 }
-.album-row .thumb-count,
-.album-row .film-cap {
+.album-tile .thumb-count {
   opacity: 1;
 }
-.album-copy {
-  min-width: 0;
-  flex: 1;
-}
-.album-copy b {
+.album-more {
   display: block;
-  overflow: hidden;
-  font-size: 15px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.album-copy em {
-  display: block;
-  margin-top: 2px;
+  width: 100%;
+  margin: 10px 0 4px;
+  border: 0;
+  background: none;
   color: var(--muted);
-  font-size: 12px;
-  font-style: normal;
+  letter-spacing: 0.16em;
+  font-size: 13px;
 }
 .track {
   display: flex;

@@ -1485,33 +1485,23 @@ function wallSampleDays(days) {
   return recent.concat(fill)
 }
 
-function albumRowHtml(day) {
+function albumTileHtml(day) {
   const media = dayMedia(day)
-  const entry = day.entries[0]
-  const title = prettyTitle(entry) || "未题"
-  return `<button class="album-row" data-day="${day.key}" type="button">
+  return `<button class="album-tile" data-day="${day.key}" type="button">
     ${thumbMedia(media[0] && media[0].file, media.length)}
-    <span class="album-copy">
-      <b>${escapeHtml(title)}</b>
-      <em>${escapeHtml(formatStamp(addedAt(entry)))}</em>
-    </span>
   </button>`
 }
 
 function albumIndexHtml(days) {
   if (!days.length) return ""
-  const years = []
-  for (const day of days) {
-    const year = new Date(day.at || Date.now()).getFullYear()
-    const last = years[years.length - 1]
-    if (!last || last.year !== year) years.push({ year, days: [day] })
-    else last.days.push(day)
-  }
-  const showYear = years.length > 1
-  return `<div class="album-index">${years.map((block) => `
-    ${showYear ? `<p class="album-year">${cnYear(block.year)}</p>` : ""}
-    ${block.days.map((day) => albumRowHtml(day)).join("")}
-  `).join("")}</div>`
+  const first = days.slice(0, 9)
+  const rest = days.slice(9)
+  const earlier = !!state.openYears.earlier
+  return `<div class="album-index">
+    <div class="album-grid">${first.map((day) => albumTileHtml(day)).join("")}</div>
+    ${rest.length ? `<button class="album-more" data-act="toggle-earlier" type="button">${earlier ? "收起更早" : `更早 ${rest.length} 组`}</button>` : ""}
+    ${earlier && rest.length ? `<div class="album-grid">${rest.map((day) => albumTileHtml(day)).join("")}</div>` : ""}
+  </div>`
 }
 
 function wallHtml(items, htmlFn, rows = 3) {
@@ -2961,6 +2951,11 @@ async function onMainClick(event) {
       state.archive = ""
       state.tale = { book: "", phase: "wall", index: 0, scenes: [] }
     }
+    render()
+    return
+  }
+  if (event.target.closest("[data-act='toggle-earlier']")) {
+    state.openYears.earlier = !state.openYears.earlier
     render()
     return
   }
