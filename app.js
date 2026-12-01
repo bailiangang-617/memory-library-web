@@ -2181,7 +2181,6 @@ function renderUs() {
     return renderTale()
   }
   const days = allUsDays()
-  const wallDays = wallSampleDays(days)
   $("main").innerHTML = `
     <section class="book-head">
       <div class="book-head-nav">
@@ -2190,10 +2189,9 @@ function renderUs() {
         <button class="link quiet" data-act="relock" type="button">换口令</button>
       </div>
     </section>
-    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(wallDays, capsuleHtml, 1)}${albumIndexHtml(days)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
+    ${days.length ? `<p class="cover-line wall-line">${escapeHtml(pickWallLine())}</p>${wallHtml(days, capsuleHtml, 4)}` : `<div class="empty"><p>从初见那一日写起，也好。</p></div>`}
   `
   bindWalls()
-  bindAlbumMotion()
 }
 
 function renderYearbook() {

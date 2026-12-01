@@ -164,17 +164,14 @@ textarea { min-height: 88px; resize: vertical; }
 .app.is-remember {
   display: flex;
   flex-direction: column;
-  height: 100dvh;
-  max-height: 100dvh;
-  overflow: hidden;
+  min-height: 100dvh;
   padding: 6px 0 0;
 }
 .app.is-remember main {
   flex: 1;
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
+  min-height: calc(100dvh - 6px);
   padding-bottom: calc(64px + env(safe-area-inset-bottom));
 }
 .app.is-remember .book-head {
@@ -754,11 +751,11 @@ body.is-view [data-act="clear-bgm"] {
   flex: 0 0 auto;
   width: fit-content;
   max-width: min(22em, calc(100% - 32px));
-  margin: 4px auto 4px;
-  padding: 4px 16px;
+  margin: 8px auto 6px;
+  padding: 8px 18px;
   text-align: center;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 1.65;
   letter-spacing: 0.04em;
   color: #5a3870;
   border: 0;
@@ -786,13 +783,14 @@ body.has-backdrop .wall-line {
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
 }
 .app.is-remember .wall {
-  flex: 0 0 auto;
-  justify-content: flex-start;
-  gap: 8px;
-  margin-top: 2px;
-  margin-bottom: 6px;
+  flex: 1 1 auto;
+  justify-content: space-evenly;
+  gap: 10px;
+  margin-top: 4px;
+  margin-bottom: 0;
   padding-top: 0;
-  padding-bottom: 2px;
+  padding-bottom: 4px;
+  min-height: 0;
 }
 .album-index {
   flex: 1 1 auto;
