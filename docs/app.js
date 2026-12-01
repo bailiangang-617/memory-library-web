@@ -1491,32 +1491,36 @@ function albumTileHtml(day, opts = {}) {
 
 function albumIndexHtml(days) {
   if (!days.length) return ""
+  const cols = FRESH_ROW_SIZE
+  const fresh = days.slice(0, cols)
+  const rest = days.slice(cols)
   return `<div class="album-index" data-album>
-    <div class="album-grid album-rest">${days.map((day, i) => albumTileHtml(day, {
-      featured: i < 3,
-      fresh: i === 0,
-      recent: i > 0 && i < 4
+    <div class="album-grid album-new">${fresh.map((day, i) => albumTileHtml(day, {
+      featured: true,
+      fresh: i === 0
     })).join("")}</div>
+    ${rest.length ? `<div class="album-grid album-rest">${rest.map((day) => albumTileHtml(day)).join("")}</div>` : ""}
   </div>`
 }
 
-// 墙面第一行固定放“最近上传”的 FRESH_ROW_SIZE 个照片集，其余的依次分到后面的行
-const FRESH_ROW_SIZE = 12
+const FRESH_ROW_SIZE = 4
 
 function wallRows(items, rows, leadSize) {
-  if (!leadSize || rows < 2) return splitRows(items, rows).map((row) => ({ row, fresh: false }))
-  const lead = items.slice(0, leadSize)
-  const rest = items.slice(leadSize)
-  const out = [{ row: lead, fresh: true }]
-  if (rest.length) splitRows(rest, rows - 1).forEach((row) => out.push({ row, fresh: false }))
-  return out
+  const perRow = Math.max(1, leadSize || FRESH_ROW_SIZE)
+  const chunks = []
+  for (let i = 0; i < items.length; i += perRow) chunks.push(items.slice(i, i + perRow))
+  if (!chunks.length) return []
+  if (chunks.length <= rows) return chunks.map((row, i) => ({ row, fresh: i === 0 }))
+  const head = chunks.slice(0, rows - 1)
+  const tail = chunks.slice(rows - 1).flat()
+  return [...head, tail].map((row, i) => ({ row, fresh: i === 0 }))
 }
 
 function wallHtml(items, htmlFn, rows = 3, leadSize = 0) {
   if (!items.length) return ""
   return `<div class="wall" data-wall>
     ${wallRows(items, rows, leadSize).map(({ row, fresh }, i) => {
-      const inner = row.map((item) => htmlFn(item, { fresh })).join("")
+      const inner = row.map((item, j) => htmlFn(item, { fresh: fresh && j === 0 })).join("")
       return `<div class="track${fresh ? " is-fresh-row" : ""}" data-track data-dir="${i % 2 ? 1 : -1}" data-speed="${20 + (i % 3) * 6}">
         <div class="track-set">${inner}</div>
         <div class="track-set" aria-hidden="true">${inner}</div>
