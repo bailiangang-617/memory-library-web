@@ -2250,31 +2250,11 @@ function albumStageHtml() {
   `
 }
 
-// 视频带声音播放时，先把背景音乐停一下，播完或暂停再接上
-let bgmDuckedByVideo = false
-
-function resumeBgmAfterVideo() {
-  if (!bgmDuckedByVideo) return
-  bgmDuckedByVideo = false
-  const audio = $("bgm")
-  const btn = $("bgm-btn")
-  if (!audio || sessionStorage.getItem("om_bgm") === "off") return
-  audio.play().then(() => btn && btn.classList.remove("off")).catch(() => {})
-}
-
+// 视频和背景音乐同时播放，互不影响
 function autoplaySheetVideo() {
   const video = document.querySelector("#sheet-stage video[autoplay]")
   if (!video || video.dataset.autoBound) return
   video.dataset.autoBound = "1"
-  video.addEventListener("play", () => {
-    const audio = $("bgm")
-    if (video.muted || !audio || audio.paused) return
-    bgmDuckedByVideo = true
-    audio.pause()
-    $("bgm-btn")?.classList.add("off")
-  })
-  video.addEventListener("pause", resumeBgmAfterVideo)
-  video.addEventListener("ended", resumeBgmAfterVideo)
   const start = video.play()
   // 手机浏览器有时不允许带声音自动播放，那就先静音播，点一下视频上的喇叭就能开声音
   if (start && start.catch) {
@@ -2416,7 +2396,6 @@ function openTovouPeek(id, index) {
 
 function closeSheet() {
   closePeek()
-  resumeBgmAfterVideo()
   const sheet = $("sheet")
   if (!sheet) return
   sheet.classList.add("hidden")
