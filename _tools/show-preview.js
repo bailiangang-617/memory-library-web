@@ -62,9 +62,8 @@ if (require.main === module) {
   console.log("")
   tl.scenes.forEach((s) => {
     let text = ""
-    if (s.kind === "card") text = s.lines.map((l) => l.text || "—").join(" / ")
-    else if (s.kind === "photo" || s.kind === "pol") text = `${s.title || "(无标题)"} ｜ ${s.quote || ""}`
-    else if (s.kind === "words") text = `${s.stamp} ｜ ${s.text}${s.warn ? `   ⚠ 这条原话里没挑到合适的句子，已换成概括句（id: ${s.letterId}）` : ""}`
+    if (s.kind === "overlay") text = s.lines.map((l) => l.text || "—").join(" / ")
+    else if (["photo", "video", "pol", "grid"].includes(s.kind)) text = `${s.title || "(无标题)"} ｜ ${s.quote || ""}${s.warn ? "   ⚠ 原话里没挑到合适的句子，已换成概括句" : ""}`
     else if (s.kind === "date") text = `${s.kicker} ${s.title} ${s.headWord} ${s.to}${s.label} ｜ ${s.sub}`
     else if (s.kind === "stats") text = s.rows.map((r) => `${r.to}${r.label}`).join(" / ")
     else if (s.kind === "mosaic") text = s.line

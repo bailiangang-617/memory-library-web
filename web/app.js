@@ -3193,8 +3193,8 @@ function prefersQuietMotion() {
 function showSnapshot() {
   const toImgs = (entry) => mediaFiles(entry).map((file) => {
     const small = thumbSrc(file)
-    if (file.mime.startsWith("video/")) return small ? { src: small, thumb: small } : null
     const src = fileUrl(file)
+    if (file.mime.startsWith("video/")) return src ? { src, thumb: small || "", video: true } : null
     return src ? { src, thumb: small || src } : null
   }).filter(Boolean)
   const cover = coverPhoto()
@@ -3237,6 +3237,7 @@ function startShow() {
   const audio = $("bgm")
   showHandle = window.Show.play({
     snapshot: snap,
+    seed: Number(new URLSearchParams(location.search).get("seed")) || 0, // 网址加 ?seed=数字 可固定某一种组合，不加则每次随机
     audio,
     muted: sessionStorage.getItem("om_bgm") === "off",
     onExit: () => {
@@ -3257,7 +3258,8 @@ function startShow() {
 // 导出视频用：页面不播放，由 _tools/export-show.js 一帧一帧取画面
 function startShowExport() {
   const snap = showSnapshot()
-  window.__show = window.Show.exportMode({ snapshot: snap, dpr: Number(new URLSearchParams(location.search).get("dpr")) || 2 })
+  const qs = new URLSearchParams(location.search)
+  window.__show = window.Show.exportMode({ snapshot: snap, dpr: Number(qs.get("dpr")) || 2, seed: Number(qs.get("seed")) || 0 })
   window.__showReady = true
 }
 

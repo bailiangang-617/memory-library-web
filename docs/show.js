@@ -1,46 +1,47 @@
-﻿// 放映：把整个网站放映成一部约 4 分钟的短片。
+﻿// 放映：把整个网站放映成一部短片。
 //
 // 设计要点
-// 1) 每一帧画面都是"时间 t"的纯函数（render(t)），没有定时器和随机数。
-//    所以网页里实时播放，和导出成视频逐帧截图，看到的是完全同一部片子。
-// 2) 时间线（build）只读一份"快照"数据，不碰页面其它逻辑，Node 里也能跑，方便检查文案。
-// 3) 文案集中在下面的 COPY 里，想改字只改这一处。
+// 1) 每次放映都用一个"随机种子"从全部内容里抽一批出来、随机组合，所以每次看到的都不一样；
+//    网址后面加 ?seed=123 可以固定某一种组合，点"换一种组合再看一遍"会换新的。
+// 2) 所有文字都叠在照片上，不会出现没有配图的纯文字页。
+// 3) 每一帧画面都是"时间 t"的纯函数（render(t)），所以网页里实时播放，
+//    和导出成视频逐帧截图，看到的是同一部片子。
+// 4) 时间线（build）只读一份"快照"数据，不碰页面其它逻辑，Node 里也能跑，方便检查文案。
+// 5) 文案集中在下面的 COPY 里，想改字只改这一处。
 ;(function (root) {
   "use strict"
 
   // ───────────────────────── 可调参数 ─────────────────────────
   const CFG = {
-    photoScenes: 8, // 第二章里最多放几幕照片
-    letterChars: 38, // "想你"每条最多摘多少字
+    photoScenes: 14, // 第二章里"一组照片"的幕数（每幕可能是单张、多张拼贴或相册）
+    montages: 3, // 第二章里额外插入几幕"四宫格"，让更多照片露面
+    videoScenes: 3, // 第二章里最多放几段视频
+    letterScenes: 6, // 第四章里每次抽几条"想你"（每次随机抽不同的）
+    letterChars: 34, // "想你"每条最多摘多少字
+    dateScenes: 3, // 第三章里最多放几个纪念日
     skipDates: ["分手", "王荣钢"], // 纪念日里标题含这些字的，不放进放映
     skipLetterIds: [], // 不想放进放映的"想你"条目 id
     coverEntryId: "", // 尾声汇成的那张大图，想指定某一组照片就填它的 id；留空则自动挑合照
+    seed: 0, // 0 = 每次随机；填一个数字 = 固定这一种组合
     petals: 34
   }
 
   // ───────────────────────── 文案 ─────────────────────────
   const COPY = {
-    prologue: [
-      { text: "紫钦，", size: "lg", at: 1.0 },
-      { text: "这里没有什么大道理。", at: 3.4 },
-      { text: "我只是把我们走过的路，", at: 6.2 },
-      { text: "一张一张，一页一页，", at: 9.0 },
-      { text: "认认真真地收了起来。", at: 11.8 }
+    // 开场白，每次随机用其中一种
+    openings: [
+      ["紫钦，", "这里没有什么大道理。", "我只是把我们走过的路，", "认认真真地收了起来。"],
+      ["紫钦，", "你看，", "我们已经走过这么多地方了。", "我都替你好好收着。"],
+      ["给紫钦。", "有些话，我想用照片说。", "你慢慢看。"]
     ],
     title: { main: "给　紫钦", sub: "一本只写给你的册子" },
     chapters: {
       first: { num: "第一章", title: "你递来的第一张照片", sub: "故事好像，就是从这里开始的。" },
       road: { num: "第二章", title: "我们走过的路", sub: "后来的每一天，都有你在画面里。" },
-      days: { num: "第三章", title: "我记得的日子", sub: "有些日子，我记得比自己的还清楚。" },
-      words: { num: "第四章", title: "没说出口的话", sub: "那些想你的夜里，我都写在了这里。" },
+      days: { num: "第三章", title: "我记得的日子", sub: "" },
+      words: { num: "第四章", title: "没说出口的话", sub: "" },
       end: { num: "尾声", title: "每一张，我都认真看过", sub: "" }
     },
-    season: [
-      "天冷了，我把这些翻出来取暖。", // 冬
-      "春天的风里，都是你的名字。", // 春
-      "那个夏天，我第一次这样认真地喜欢一个人。", // 夏
-      "后来入秋了，想你的次数比落叶还多。" // 秋
-    ],
     firstPhotoLine: "原来最小的一件事，也值得记一辈子。",
     dateLine: [
       [/见面|初见|认识/, "那一天起，日子开始有了颜色。"],
@@ -50,13 +51,11 @@
     ],
     letterFallback: ["这一天，我还是很想你。", "这一夜，也是想你的一夜。", "有些话说不出口，就写在这里。", "今天的我，也在想你。", "想你这件事，我一直没学会放下。"],
     mosaicLine: "每一张，我都认真看过。",
-    closing: [
-      { text: "我知道，有些路走着走着，就散了。", at: 1.0 },
-      { text: "可这些日子是真的，", at: 4.6 },
-      { text: "你笑起来的样子，也是真的。", at: 6.6 },
-      { text: "我不求你回答什么，", at: 9.8 },
-      { text: "只想让你知道——", at: 11.8 },
-      { text: "遇见你，是我这一年里，最好的事。", size: "lgm", at: 13.8 }
+    // 收尾的话，每次随机用其中一种
+    closings: [
+      ["我知道，有些路走着走着，就散了。", "可这些日子是真的，", "你笑起来的样子，也是真的。", "遇见你，是我这一年里，最好的事。"],
+      ["谢谢你，把这些日子借给我。", "不管以后怎样，", "我都会记得你笑起来的样子。", "遇见你，是我这一年里，最好的事。"],
+      ["不用回答我什么。", "我只是想让你知道，", "这些日子，我一天也没有忘。"]
     ],
     ending: { main: "愿你被这个世界温柔以待。", sign: "荣钢" }
   }
@@ -165,13 +164,12 @@
   }
 
   const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu
+  // 带这些词的片段一律不放：太沉重、讲工作、或带英文缩写（别人看不懂）
+  const BLOCK = /挽留|离开我|回到我|跳河|一了百了|自杀|解脱|崩溃|领导|同事|工位|导师|项目|公司|加班|绩效|老板|团队|党建|工作|出差|客户|诉求|克服|干好|活干|[a-zA-Z]{2,}|[“”"「」]/
 
   // 从一段话里挑出最像"心里话"的一小段：
   // 原文常常是一整段逗号连着的长句，所以按分句滑动取 1~3 个分句，挑得分最高的窗口。
-  // 带这些词的片段一律不放：太沉重、讲工作、或带英文缩写（别人看不懂）
-  const BLOCK = /跳河|一了百了|自杀|解脱|崩溃|领导|同事|工位|导师|项目|公司|加班|绩效|老板|团队|党建|工作|出差|客户|诉求|克服|干好|活干|[a-zA-Z]{2,}|[“”"「」]/
-
-  // meta 可选：返回 { score, blocked }，预览工具用它标出需要人工看一眼的条目
+  // meta 可选：返回 { score, blocked }
   function pickLine(body, max, meta) {
     const text = cleanText(body).replace(EMOJI, "")
     const sents = sentences(text).map((s) => s.trim()).filter(Boolean)
@@ -207,6 +205,14 @@
     return best || clip(text, max)
   }
 
+  // 照片下面的一句话：先取第一句，不要太长
+  function pickQuote(body, max) {
+    const text = cleanText(body)
+    if (!text) return ""
+    const first = (sentences(text).map((s) => s.trim()).filter(Boolean)[0]) || text
+    return clip(first, max)
+  }
+
   const CN_UNIT = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
   function cnNum(n) {
     if (n <= 10) return CN_UNIT[n]
@@ -216,14 +222,6 @@
   }
   function cnMonthDay(d) {
     return `${cnNum(d.getMonth() + 1)}月${cnNum(d.getDate())}日`
-  }
-
-  // 照片下面的一句话：先取第一句，不要太长
-  function pickQuote(body, max) {
-    const text = cleanText(body)
-    if (!text) return ""
-    const first = (sentences(text).map((s) => s.trim()).filter(Boolean)[0]) || text
-    return clip(first, max)
   }
 
   function looksLikeDayLabel(s) {
@@ -246,22 +244,58 @@
   }
 
   // ───────────────────────── 时间线 ─────────────────────────
-  function cardDur(lines, cps, tail) {
+  // 把一组文字依次排开：每一行在上一行写完之后再停一小会儿出现
+  function seqLines(texts, opt) {
+    const o = Object.assign({ cps: 7, gap: 0.9, start: 0.9 }, opt || {})
+    let at = o.start
+    return texts.map((text, i) => {
+      const line = { text, at }
+      if (o.sizes && o.sizes[i]) line.size = o.sizes[i]
+      if (o.gold && o.gold[i]) line.gold = true
+      at += Array.from(text).length / o.cps + o.gap
+      return line
+    })
+  }
+
+  function linesEnd(lines, cps) {
     let end = 0
     lines.forEach((l) => {
       const c = l.cps || cps
       end = Math.max(end, l.at + (l.flourish ? 1.2 : Array.from(l.text || "").length / c + 0.5))
     })
-    return end + tail
+    return end
   }
 
   function build(snap, opt) {
     const cfg = Object.assign({}, CFG, opt || {})
+    const seed = (Number(cfg.seed) >>> 0) || (Math.floor(Math.random() * 4294967295) >>> 0) || 1
+    const R = rng(seed)
+    const pick = (arr) => arr[Math.floor(R() * arr.length)]
+    const shuffle = (arr) => {
+      const a = arr.slice()
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(R() * (i + 1))
+        const t = a[i]
+        a[i] = a[j]
+        a[j] = t
+      }
+      return a
+    }
     const now = snap.now || Date.now()
+
     const entries = (snap.entries || [])
-      .filter((e) => e.images && e.images.length)
-      .slice()
+      .map((e) => ({
+        id: e.id, title: e.title, body: e.body, at: e.at,
+        stills: (e.images || []).filter((i) => i && !i.video),
+        vids: (e.images || []).filter((i) => i && i.video)
+      }))
       .sort((a, b) => a.at - b.at)
+    const photoEntries = entries.filter((e) => e.stills.length)
+    const stillPool = []
+    photoEntries.forEach((e) => e.stills.forEach((im) => stillPool.push(im)))
+    const videoItems = []
+    entries.forEach((e) => e.vids.forEach((v) => videoItems.push({ e, v })))
+
     const seenBody = new Set()
     const letters = (snap.toyous || [])
       .filter((t) => cleanText(t.body) && !cfg.skipLetterIds.includes(t.id))
@@ -275,11 +309,110 @@
       })
     const dates = (snap.dates || []).filter((d) => parseDate(d.date) && !cfg.skipDates.some((w) => String(d.title || "").includes(w)))
 
+    // ── 第一步：决定这一次放哪些内容 ──
+    const used = new Set()
+    const markUsed = (im) => im && used.add(im.src)
+    // 取 n 张还没用过的照片（做背景用），用完了就允许重复
+    function fresh(n) {
+      const pool = shuffle(stillPool.filter((im) => !used.has(im.src)))
+      const out = pool.slice(0, n)
+      if (out.length < n) {
+        const rest = shuffle(stillPool).filter((im) => !out.includes(im))
+        while (out.length < n && rest.length) out.push(rest.shift())
+      }
+      out.forEach(markUsed)
+      return out
+    }
+    function titleOf(e) {
+      const t = String(e.title || "").trim()
+      return t && !looksLikeDayLabel(t) ? t : ""
+    }
+    function entryScore(e) {
+      const body = cleanText(e.body)
+      let love = 0
+      LOVE_KEYS.forEach((k) => {
+        if (body.includes(k)) love += 1
+      })
+      const t = String(e.title || "").trim()
+      return (t && !looksLikeDayLabel(t) ? 2 : 0) + Math.min(body.length, 120) / 40 + (e.stills.length >= 2 ? 1 : 0) + Math.min(love, 3) - (/测试/.test(t) ? 9 : 0)
+    }
+
+    const first = photoEntries.find((e) => /第一张/.test(e.title || "")) || photoEntries[0]
+    if (first) markUsed(first.stills[0])
+
+    // 第二章的主角：按时间分段，每段里随机挑一组（好的更容易被挑中）
+    const rest = photoEntries.filter((e) => e !== first)
+    const chosen = []
+    const K = Math.min(cfg.photoScenes, rest.length)
+    for (let k = 0; k < K; k++) {
+      const a = Math.floor((k * rest.length) / K)
+      const b = Math.max(a + 1, Math.floor(((k + 1) * rest.length) / K))
+      let best = rest[a]
+      let bs = -1e9
+      for (let i = a; i < b && i < rest.length; i++) {
+        const s = entryScore(rest[i]) + R() * 2.6
+        if (s > bs) {
+          bs = s
+          best = rest[i]
+        }
+      }
+      chosen.push(best)
+    }
+    const road = chosen.map((e) => {
+      const n = e.stills.length
+      const base = { at: e.at, title: titleOf(e), quote: pickQuote(e.body, 34) }
+      let scene
+      if (n >= 4 && R() < 0.55) scene = Object.assign(base, { kind: "grid", imgs: shuffle(e.stills).slice(0, 4), dur: 5.6 })
+      else if (n >= 3) scene = Object.assign(base, { kind: "pol", imgs: shuffle(e.stills).slice(0, 3), dur: 6.2 })
+      else if (n === 2 && R() < 0.6) scene = Object.assign(base, { kind: "pol", imgs: shuffle(e.stills).slice(0, 2), dur: 6.0 })
+      else scene = Object.assign(base, { kind: "photo", img: pick(e.stills), dir: R() < 0.5 ? 1 : -1, dur: 4.8 })
+      ;(scene.imgs || [scene.img]).forEach(markUsed)
+      return scene
+    })
+    // 额外的四宫格：让没被挑中的照片也露个脸
+    const montageScenes = []
+    for (let i = 0; i < cfg.montages && stillPool.length >= 8; i++) {
+      const imgs = fresh(4)
+      montageScenes.push({ kind: "grid", imgs, title: "", quote: "", at: 0, dur: 4.8, montage: true })
+    }
+    // 视频：随机挑几段
+    const videoScenes = shuffle(videoItems).slice(0, cfg.videoScenes).map((it) => ({
+      kind: "video", video: it.v, title: titleOf(it.e), quote: pickQuote(it.e.body, 34), at: it.e.at, dur: 7.2
+    }))
+    // 把四宫格和视频按大致均匀的间隔插进去
+    const chain = road.slice()
+    const slot = (list) => {
+      list.forEach((sc, i) => {
+        const pos = Math.floor(((i + 0.5) * (chain.length + 1)) / (list.length + 0.0001) + (R() - 0.5) * 1.5)
+        chain.splice(clamp(pos, 1, chain.length), 0, sc)
+      })
+    }
+    slot(montageScenes)
+    slot(videoScenes)
+    // 没有时间信息的（四宫格）借用前一幕的时间，免得季节标签错乱
+    chain.forEach((sc, i) => {
+      if (!sc.at) sc.at = (chain[i - 1] && chain[i - 1].at) || (first && first.at) || now
+    })
+
+    // 第四章：随机抽几条"想你"，优先挑能摘出好句子的
+    const letterPicks = letters.map((t) => {
+      const meta = {}
+      const line = pickLine(t.body, cfg.letterChars, meta)
+      return { t, line, fallback: meta.blocked || meta.score < 2.5 }
+    })
+    const good = shuffle(letterPicks.filter((x) => !x.fallback))
+    const weak = shuffle(letterPicks.filter((x) => x.fallback))
+    const letterChosen = good.concat(weak).slice(0, Math.min(cfg.letterScenes, letterPicks.length)).sort((a, b) => a.t.at - b.t.at)
+    let fbIndex = Math.floor(R() * COPY.letterFallback.length)
+
+    // 第三章：随机抽几个纪念日
+    const dateChosen = shuffle(dates).slice(0, Math.min(cfg.dateScenes, dates.length)).sort((a, b) => parseDate(a.date) - parseDate(b.date))
+
+    // ── 第二步：按顺序排成时间线 ──
     const scenes = []
     const chapters = []
     const petalKeys = []
     let cur = 0
-    let fbIndex = 0
 
     function add(scene, ov) {
       scene.start = Math.max(0, cur - (ov || 0))
@@ -293,122 +426,107 @@
       chapters.push({ name, start: cur })
       petalKeys.push([cur, level])
     }
-    function card(lines, tail, extra) {
+    // 铺在照片上的文字
+    function over(lines, tail, extra) {
       const cps = (extra && extra.cps) || 7
-      return Object.assign({ kind: "card", lines, cps, dur: cardDur(lines, cps, tail === undefined ? 2.4 : tail) }, extra || {})
+      const sc = Object.assign({ kind: "overlay", lines, cps, dur: linesEnd(lines, cps) + tail, bgs: [] }, extra || {})
+      return sc
     }
-    function head(c) {
+    function head(c, bgs) {
       const lines = [
         { text: c.num, size: "sm", gold: true, at: 0.4 },
-        { text: c.title, size: "lg", at: 1.1 }
+        { text: c.title, size: "lg", at: 1.0 }
       ]
-      if (c.sub) lines.push({ text: c.sub, size: "sm", at: 2.7 })
-      return card(lines, 1.2)
+      if (c.sub) lines.push({ text: c.sub, size: "sm", at: 2.4 })
+      return over(lines, 1.2, { bgs, dur: c.sub ? 5.2 : 4.2 })
     }
 
     // 序幕
     chapter("序", 0.3)
-    add(card(COPY.prologue.map((l) => Object.assign({}, l)), 2.2, { fi: 1.6 }))
-    add(card([
+    const opening = pick(COPY.openings)
+    add(over(seqLines(opening, { cps: 6.5, gap: 1.0, sizes: ["lg"] }), 2.0, { bgs: fresh(3), fi: 1.6, fo: 1.2 }))
+    add(over([
       { text: COPY.title.main, size: "xl", at: 0.8, cps: 4 },
       { flourish: true, at: 3.2 },
       { text: COPY.title.sub, size: "sm", gold: true, at: 3.8 }
-    ], 1.6))
+    ], 1.4, { bgs: fresh(1), dur: 6.6 }))
 
     // 第一章
-    let first = entries.find((e) => /第一张/.test(e.title || "")) || entries[0]
     if (first) {
       chapter(COPY.chapters.first.title, 0.35)
-      add(head(COPY.chapters.first))
-      const quote = pickQuote(first.body, 36) || COPY.firstPhotoLine
+      add(head(COPY.chapters.first, [first.stills[0]]), 0.4)
       add({
-        kind: "photo", img: first.images[0], title: titleOf(first), quote, develop: true, dir: 1, dur: 11, fi: 1.4, fo: 1.2
+        kind: "photo", img: first.stills[0], title: titleOf(first), quote: pickQuote(first.body, 36) || COPY.firstPhotoLine,
+        develop: true, dir: 1, dur: 9.5, fi: 1.4, fo: 1.0
       })
     }
 
     // 第二章
-    const rest = entries.filter((e) => e !== first)
-    if (rest.length) {
+    if (chain.length) {
       chapter(COPY.chapters.road.title, 0.55)
-      add(head(COPY.chapters.road))
-      const picked = pickSpread(rest, cfg.photoScenes)
+      add(head(COPY.chapters.road, fresh(2)), 0.2)
       let lastSeason = ""
-      picked.forEach((e, i) => {
-        const sk = seasonKey(e.at)
-        if (sk !== lastSeason) {
-          lastSeason = sk
-          add(card([
-            { text: seasonLabel(e.at), size: "sm", gold: true, at: 0.4 },
-            { flourish: true, at: 1.0 },
-            { text: COPY.season[seasonOf(e.at)], size: "md", at: 1.5 }
-          ], 1.2, { fi: 0.8, fo: 0.8 }))
+      chain.forEach((sc, i) => {
+        if (!sc.montage && sc.kind !== "video") {
+          const sk = seasonKey(sc.at)
+          if (sk !== lastSeason) {
+            lastSeason = sk
+            sc.kicker = seasonLabel(sc.at)
+          }
         }
-        const quote = pickQuote(e.body, 34)
-        const many = e.images.length >= 2 && i % 2 === 0
-        if (many) {
-          const imgs = e.images.slice(0, e.images.length >= 3 ? 3 : 2)
-          add({ kind: "pol", imgs, title: titleOf(e), quote, dur: 7.2, fi: 0.9, fo: 0.9 }, 0.5)
-        } else {
-          add({ kind: "photo", img: e.images[0], title: titleOf(e), quote, dir: i % 2 ? -1 : 1, dur: 5.8, fi: 0.9, fo: 0.9 }, 0.5)
-        }
+        add(sc, i === 0 ? 0 : 0.5)
       })
     }
 
     // 第三章
-    if (dates.length) {
+    if (dateChosen.length) {
       chapter(COPY.chapters.days.title, 0.4)
-      add(head(COPY.chapters.days))
-      dates.slice().sort((a, b) => parseDate(a.date) - parseDate(b.date)).forEach((d) => {
-        add(dateScene(d, now))
-      })
+      add(head(COPY.chapters.days, fresh(1)), 0.2)
+      dateChosen.forEach((d) => add(dateScene(d, now, fresh(1)), 0.3))
     }
 
-    // 第四章
-    if (letters.length) {
+    // 第四章：每一条都配一张照片，字不多
+    if (letterChosen.length) {
       chapter(COPY.chapters.words.title, 0.18)
-      add(head(COPY.chapters.words))
-      letters.forEach((t) => {
-        const meta = {}
-        let line = pickLine(t.body, cfg.letterChars, meta)
-        // 实在挑不出合适的原话时，用一句忠于它的概括代替，这一条依然留在片子里
-        const fallback = meta.blocked || meta.score < 2.5
-        if (fallback) line = COPY.letterFallback[fbIndex++ % COPY.letterFallback.length]
+      add(head(COPY.chapters.words, fresh(1)), 0.2)
+      letterChosen.forEach((x) => {
+        let line = x.line
+        if (x.fallback) line = COPY.letterFallback[fbIndex++ % COPY.letterFallback.length]
         const n = Array.from(line).length
-        const stamp = stampOf(t.at)
+        // 配一张时间上最接近的照片
+        const near = photoEntries.slice().sort((a, b) => Math.abs(a.at - x.t.at) - Math.abs(b.at - x.t.at)).slice(0, 5)
+        const e = near.length ? pick(near) : null
+        const img = e ? pick(e.stills) : fresh(1)[0]
         add({
-          kind: "words", text: line, stamp, img: (t.images && t.images[0]) || null,
-          letterId: t.id, warn: fallback,
-          dur: clamp(1.0 + n / 12 + 2.3, 5, 8.2), fi: 0.9, fo: 0.9
-        }, 0.3)
+          kind: "photo", letter: true, img, title: cnMonthDay(new Date(x.t.at)), quote: line, letterId: x.t.id, warn: x.fallback,
+          dir: R() < 0.5 ? 1 : -1, dur: clamp(2.4 + n / 11 + 2.2, 5.6, 8.2), fi: 1.0, fo: 1.0
+        }, 0.4)
       })
     }
 
     // 尾声
     chapter(COPY.chapters.end.title, 0.9)
-    const allImgs = []
-    entries.forEach((e) => e.images.forEach((im) => allImgs.push(im)))
-    ;(snap.toyous || []).forEach((t) => (t.images || []).forEach((im) => allImgs.push(im)))
-    if (allImgs.length) {
-      const coverImg = pickCover(entries, cfg.coverEntryId) || snap.cover || (entries[entries.length - 1] && entries[entries.length - 1].images[0]) || allImgs[0]
-      add({ kind: "mosaic", tiles: mosaicTiles(allImgs), cover: coverImg, line: COPY.mosaicLine, dur: 12.6, fi: 1.2, fo: 1.2 })
+    const allStills = stillPool
+    const coverImg = pickCover(photoEntries, cfg.coverEntryId) || snap.cover || (photoEntries[photoEntries.length - 1] && photoEntries[photoEntries.length - 1].stills[0]) || allStills[0]
+    if (allStills.length) {
+      add({ kind: "mosaic", tiles: mosaicTiles(allStills, R), cover: coverImg, line: COPY.mosaicLine, dur: 12.6, fi: 1.2, fo: 1.2 })
     }
     const stats = []
-    if (entries.length) stats.push({ to: entries.length, label: "个日子" })
-    const imgCount = allImgs.length
-    if (imgCount) stats.push({ to: imgCount, label: "张照片" })
+    if (photoEntries.length) stats.push({ to: allStills.length, label: "张照片" })
+    if (videoItems.length) stats.push({ to: videoItems.length, label: "段视频" })
     if (letters.length) stats.push({ to: letters.length, label: "段想你的话" })
     const met = dates.find((d) => /见面|初见|认识/.test(d.title || ""))
     if (met) stats.push({ to: Math.max(0, Math.floor((dayStart(now) - parseDate(met.date)) / 86400000)), label: "天，从第一次见你" })
-    if (stats.length) add({ kind: "stats", rows: stats, dur: 3.4 + stats.length * 1.1, fi: 1.0, fo: 1.0 })
-    add(card(COPY.closing.map((l) => Object.assign({}, l)), 2.4, { cps: 7, fi: 1.4, fo: 1.2 }))
+    if (stats.length) add({ kind: "stats", rows: stats, bgs: fresh(2), dur: 3.2 + stats.length * 1.1, fi: 1.0, fo: 1.0 })
+    const closing = pick(COPY.closings)
+    add(over(seqLines(closing, { cps: 7, gap: 0.8, sizes: closing.map((_, i) => (i === closing.length - 1 ? "lgm" : "md")) }), 2.0, { bgs: fresh(4), fi: 1.4, fo: 1.2 }), 0.3)
     const d = new Date(now)
-    const endLines = [
+    add(over([
       { text: COPY.ending.main, size: "lg", at: 1.0, cps: 5.5 },
       { flourish: true, at: 4.2 },
       { text: COPY.ending.sign, size: "md", gold: true, at: 4.8 },
       { text: `${cnYear(d.getFullYear())}年${cnMonthDay(d)}`, size: "sm", at: 5.8 }
-    ]
-    add(card(endLines, 3.2, { fi: 1.4, fo: 0, last: true }))
+    ], 3.2, { bgs: coverImg ? [coverImg] : [], fi: 1.4, fo: 0, last: true }))
 
     const duration = Math.max.apply(null, scenes.map((s) => s.start + s.dur))
     petalKeys.push([duration, 0.9])
@@ -417,23 +535,17 @@
       s.fi = Math.min(s.fi, s.dur / 2)
       s.fo = Math.min(s.fo, s.dur / 2)
     })
-    return { scenes, chapters, duration, petalKeys, counts: { days: entries.length, photos: imgCount, letters: letters.length } }
-
-    function titleOf(e) {
-      const t = String(e.title || "").trim()
-      return t && !looksLikeDayLabel(t) ? t : ""
+    return {
+      seed, scenes, chapters, duration, petalKeys,
+      counts: { photos: allStills.length, videos: videoItems.length, letters: letters.length }
     }
-  }
-
-  function stampOf(at) {
-    return cnMonthDay(new Date(at))
   }
 
   // 尾声里汇成的那张大图：优先"我们俩"的合照；也可以用 CFG.coverEntryId 手动指定某一组
   function pickCover(entries, forcedId) {
     if (forcedId) {
       const hit = entries.find((e) => e.id === forcedId)
-      if (hit) return hit.images[0]
+      if (hit) return hit.stills[0]
     }
     let best = null
     let bestScore = 0
@@ -444,72 +556,37 @@
       if (/合照|合影/.test(title)) s += 5
       if (/我们|我俩|咱俩/.test(title)) s += 3
       if (/合照|合影|一起|我们俩|我俩/.test(text)) s += 2
-      if (e.images.length >= 2) s += 0.5
+      if (e.stills.length >= 2) s += 0.5
       if (s > bestScore) {
         bestScore = s
         best = e
       }
     })
-    return best ? best.images[0] : null
+    return best ? best.stills[0] : null
   }
 
-  // 在时间上均匀地挑 n 个，每一段里取"最有话说"的那个
-  function pickSpread(list, n) {
-    if (list.length <= n) return list.slice()
-    const score = (e) => {
-      const body = cleanText(e.body)
-      let love = 0
-      LOVE_KEYS.forEach((k) => {
-        if (body.includes(k)) love += 1
-      })
-      return titleScore(e) + Math.min(body.length, 120) / 40 + (e.images.length >= 2 ? 1 : 0) + Math.min(love, 3) - (/测试/.test(e.title || "") ? 9 : 0)
-    }
-    const out = []
-    for (let k = 0; k < n; k++) {
-      const a = Math.floor((k * list.length) / n)
-      const b = Math.floor(((k + 1) * list.length) / n)
-      let best = list[a]
-      let bs = -1
-      for (let i = a; i < b; i++) {
-        const s = score(list[i])
-        if (s > bs) {
-          bs = s
-          best = list[i]
-        }
-      }
-      out.push(best)
-    }
-    return out
-  }
-
-  function titleScore(e) {
-    const t = String(e.title || "").trim()
-    return t && !looksLikeDayLabel(t) ? 2 : 0
-  }
-
-  function mosaicTiles(imgs) {
-    const r = rng(20261202)
+  function mosaicTiles(imgs, R) {
     const order = imgs.map((_, i) => i)
     for (let i = order.length - 1; i > 0; i--) {
-      const j = Math.floor(r() * (i + 1))
+      const j = Math.floor(R() * (i + 1))
       const t = order[i]
       order[i] = order[j]
       order[j] = t
     }
     const count = 7 * 16
     const tiles = []
-    for (let i = 0; i < count; i++) tiles.push({ img: imgs[order[i % order.length]], delay: r() * 4.4 })
+    for (let i = 0; i < count; i++) tiles.push({ img: imgs[order[i % order.length]], delay: R() * 4.4 })
     return tiles
   }
 
-  function dateScene(d, now) {
+  function dateScene(d, now, bgs) {
     const start = parseDate(d.date)
     const today = dayStart(now)
     const birthday = /生日/.test(d.title || "")
     let kicker
     let headWord
     let to
-    let label = "天"
+    const label = "天"
     if (birthday) {
       kicker = `${pad2(start.getMonth() + 1)} · ${pad2(start.getDate())}`
       let next = new Date(today.getFullYear(), start.getMonth(), start.getDate())
@@ -522,13 +599,15 @@
       headWord = "到今天，已经"
     }
     const sub = COPY.dateLine.find((row) => row[0].test(d.title || ""))[1]
-    return { kind: "date", kicker, title: d.title || "", headWord, to, label, sub, dur: 6.4, fi: 0.8, fo: 0.8 }
+    return { kind: "date", kicker, title: d.title || "", headWord, to, label, sub, bgs, dur: 6.4, fi: 0.8, fo: 0.8 }
   }
 
+  // 一幕里要用到的图（预加载用）
   function imagesOf(scene) {
     const out = []
     if (scene.img) out.push(scene.img)
     if (scene.imgs) scene.imgs.forEach((i) => out.push(i))
+    if (scene.bgs) scene.bgs.forEach((i) => out.push(i))
     if (scene.kind === "mosaic" && scene.cover) out.push(scene.cover)
     return out
   }
@@ -574,13 +653,40 @@
     return el
   }
 
-  function mkCard(sc) {
-    const el = div("show-scene show-card")
-    const rows = sc.lines.map((l) => {
+  // 视频：静音播放。播不了（格式不支持、加载失败）就退回成一张封面照片，不会空着。
+  function mkVid(cls, rec) {
+    const v = document.createElement("video")
+    v.className = cls
+    v.muted = true
+    v.defaultMuted = true
+    v.loop = true
+    v.playsInline = true
+    v.setAttribute("playsinline", "")
+    v.setAttribute("webkit-playsinline", "")
+    v.preload = "auto"
+    v._ok = false
+    v._req = true
+    const done = () => {
+      v._ok = true
+    }
+    v.addEventListener("loadeddata", done)
+    v.addEventListener("canplay", done)
+    v.addEventListener("error", () => {
+      v._bad = true
+      v.style.display = "none"
+      done()
+    })
+    v._timer = setTimeout(done, 20000) // 实在太慢，也别让整部片子一直等
+    v.src = rec.src
+    return v
+  }
+
+  function buildLines(lines, parent) {
+    const rows = lines.map((l) => {
       if (l.flourish) {
         const f = document.createElement("i")
         f.className = "show-flourish"
-        el.appendChild(f)
+        parent.appendChild(f)
         return { l, f }
       }
       const row = div(`show-line ${l.size || "md"}${l.gold ? " gold" : ""}`)
@@ -591,29 +697,69 @@
         row.appendChild(s)
         return s
       })
-      el.appendChild(row)
+      parent.appendChild(row)
       return { l, chars }
     })
+    return function update(lt, defCps) {
+      rows.forEach((r) => {
+        if (r.f) {
+          const k = easeOut(clamp((lt - r.l.at) / 1.2))
+          r.f.style.opacity = k
+          r.f.style.transform = `scaleX(${k})`
+          return
+        }
+        const cps = r.l.cps || defCps || 7
+        r.chars.forEach((c, j) => {
+          const o = clamp((lt - r.l.at - j / cps) / 0.5)
+          if (c._o !== o) {
+            c._o = o
+            c.style.opacity = o
+          }
+        })
+      })
+    }
+  }
+
+  // 文字后面的照片背景：几张照片慢慢叠化，轻轻推近
+  function mkBackdrop(recs, dur) {
+    const el = div("show-backdrop")
+    const n = recs.length
+    const layers = recs.map((rec, i) => {
+      const im = mkImg("bgp", rec, i === 0 ? "full" : "thumb", i === 0)
+      el.appendChild(im)
+      return im
+    })
+    const seg = dur / Math.max(1, n)
     return {
       el,
-      imgs: [],
+      imgs: layers.filter((l) => l._req),
       update(lt) {
-        rows.forEach((r) => {
-          if (r.f) {
-            const k = easeOut(clamp((lt - r.l.at) / 1.2))
-            r.f.style.opacity = k
-            r.f.style.transform = `scaleX(${k})`
-            return
-          }
-          const cps = r.l.cps || sc.cps || 7
-          r.chars.forEach((c, j) => {
-            const o = clamp((lt - r.l.at - j / cps) / 0.5)
-            if (c._o !== o) {
-              c._o = o
-              c.style.opacity = o
-            }
-          })
+        layers.forEach((im, i) => {
+          let a = i === 0 ? 1 : clamp((lt - (i * seg - 0.7)) / 1.4)
+          if (i < n - 1) a = Math.min(a, 1 - clamp((lt - ((i + 1) * seg - 0.7)) / 1.4))
+          im.style.opacity = a.toFixed(3)
+          const k = clamp((lt - i * seg) / (seg + 1.4))
+          im.style.transform = `scale(${(1.05 + 0.09 * k).toFixed(4)})`
         })
+      }
+    }
+  }
+
+  function mkOverlay(sc) {
+    const el = div("show-scene show-overlay")
+    const back = mkBackdrop(sc.bgs || [], sc.dur)
+    el.appendChild(back.el)
+    el.appendChild(div("veil"))
+    const box = div("o-lines")
+    el.appendChild(box)
+    const upd = buildLines(sc.lines, box)
+    return {
+      el,
+      imgs: back.imgs,
+      vids: [],
+      update(lt) {
+        back.update(lt)
+        upd(lt, sc.cps)
       }
     }
   }
@@ -622,32 +768,73 @@
     return `${sc.title ? `<h3>${esc(sc.title)}</h3>` : ""}${sc.quote ? `<p>${esc(sc.quote)}</p>` : ""}`
   }
 
-  function mkPhoto(sc) {
-    const el = div("show-scene show-photo")
-    const bg = mkImg("bg", sc.img, "thumb", false)
+  // 照片的"主画面"：单张照片 / 视频共用
+  function mkSingle(sc, isVideo) {
+    const el = div(`show-scene show-photo${sc.letter ? " is-letter" : ""}`)
+    const still = isVideo ? (sc.video.thumb ? { src: sc.video.thumb, thumb: sc.video.thumb } : null) : sc.img
+    const bg = still ? mkImg("bg", still, "thumb", false) : null
     const shade = div("shade")
     const box = div("box")
-    const main = mkImg("main", sc.img, "full", true)
-    box.appendChild(main)
-    const cap = div("cap")
+    let main = null
+    let vid = null
+    if (isVideo) {
+      if (still) {
+        main = mkImg("main poster", still, "full", false) // 视频出不来时，至少有一张封面
+        box.appendChild(main)
+      }
+      vid = mkVid("main vid", sc.video)
+      box.appendChild(vid)
+    } else {
+      main = mkImg("main", sc.img, "full", true)
+      box.appendChild(main)
+    }
+    const cap = div(`cap${sc.letter ? " letter" : ""}`)
     cap.innerHTML = capHtml(sc)
-    el.append(bg, shade, box, cap)
+    const kick = sc.kicker ? div("kick") : null
+    if (kick) kick.textContent = sc.kicker
+    if (bg) el.appendChild(bg)
+    el.append(shade, box, cap)
+    if (kick) el.appendChild(kick)
     return {
       el,
-      imgs: [main],
-      update(lt) {
+      imgs: isVideo ? [] : [main],
+      vids: vid ? [vid] : [],
+      idle() {
+        if (vid && !vid.paused) vid.pause()
+      },
+      update(lt, env) {
         const k = clamp(lt / sc.dur)
-        const dx = sc.dir * (1.4 - 2.8 * k)
-        box.style.transform = `translate3d(${dx}%,${-1.6 * k}%,0) scale(${1 + 0.085 * k})`
-        bg.style.transform = `scale(${1.04 + 0.05 * k})`
-        if (sc.develop) {
+        const dx = (sc.dir || 1) * (1.4 - 2.8 * k)
+        box.style.transform = `translate3d(${dx}%,${-1.6 * k}%,0) scale(${1 + (isVideo ? 0.03 : 0.085) * k})`
+        if (bg) bg.style.transform = `scale(${1.04 + 0.05 * k})`
+        if (sc.develop && main) {
           const d = easeOut(clamp(lt / 3.2))
           main.style.filter = `blur(${((1 - d) * 14).toFixed(2)}px) brightness(${(0.22 + 0.78 * d).toFixed(3)}) saturate(${(0.15 + 0.85 * d).toFixed(3)}) sepia(${((1 - d) * 0.7).toFixed(3)})`
         }
-        const o = easeOut(clamp((lt - 1.1) / 1.1))
+        const o = easeOut(clamp((lt - (sc.letter ? 0.8 : 1.1)) / 1.1))
         cap.style.opacity = o
         cap.style.transform = `translateY(${((1 - o) * 26).toFixed(2)}%)`
+        if (kick) kick.style.opacity = (easeOut(clamp((lt - 0.4) / 0.9)) * (1 - clamp((lt - 3.4) / 0.9))).toFixed(3)
+        if (vid && !vid._bad) syncVideo(vid, lt, env)
       }
+    }
+  }
+
+  // 视频跟着时间走：网页里让它自己播，只在偏差太大时校正；导出时逐帧精确定位
+  function syncVideo(v, lt, env) {
+    const d = v.duration
+    const target = isFinite(d) && d > 0.5 ? lt % d : lt
+    if (env && env.exact) {
+      if (!v.paused) v.pause()
+      if (Math.abs(v.currentTime - target) > 0.02) v.currentTime = target
+    } else if (env && env.playing) {
+      if (v.paused) {
+        const p = v.play()
+        if (p && p.catch) p.catch(() => {})
+      }
+      if (!v.seeking && Math.abs(v.currentTime - target) > 0.6) v.currentTime = target
+    } else if (!v.paused) {
+      v.pause()
     }
   }
 
@@ -677,9 +864,15 @@
     const cap = div("cap")
     cap.innerHTML = capHtml(sc)
     el.appendChild(cap)
+    const kick = sc.kicker ? div("kick") : null
+    if (kick) {
+      kick.textContent = sc.kicker
+      el.appendChild(kick)
+    }
     return {
       el,
       imgs,
+      vids: [],
       update(lt) {
         const k = clamp(lt / sc.dur)
         bg.style.transform = `scale(${1.04 + 0.05 * k})`
@@ -692,20 +885,68 @@
         const o = easeOut(clamp((lt - 1.9) / 1.0))
         cap.style.opacity = o
         cap.style.transform = `translateY(${((1 - o) * 26).toFixed(2)}%)`
+        if (kick) kick.style.opacity = (easeOut(clamp((lt - 0.4) / 0.9)) * (1 - clamp((lt - 3.4) / 0.9))).toFixed(3)
+      }
+    }
+  }
+
+  // 四宫格：四张照片依次"啪"地落下
+  function mkGrid(sc) {
+    const el = div("show-scene show-photo show-grid")
+    const bg = mkImg("bg", sc.imgs[0], "thumb", false)
+    const shade = div("shade")
+    const box = div("gbox")
+    const cells = sc.imgs.map((rec) => {
+      const c = div("gcell")
+      c.appendChild(mkImg("", rec, "full", true))
+      box.appendChild(c)
+      return c
+    })
+    el.append(bg, shade, box)
+    const cap = div("cap")
+    cap.innerHTML = capHtml(sc)
+    el.appendChild(cap)
+    const kick = sc.kicker ? div("kick") : null
+    if (kick) {
+      kick.textContent = sc.kicker
+      el.appendChild(kick)
+    }
+    return {
+      el,
+      imgs: cells.map((c) => c.firstChild),
+      vids: [],
+      update(lt) {
+        const k = clamp(lt / sc.dur)
+        bg.style.transform = `scale(${1.04 + 0.05 * k})`
+        box.style.transform = `scale(${(1 + 0.04 * k).toFixed(4)})`
+        cells.forEach((c, i) => {
+          const e = easeOut(clamp((lt - 0.28 * i - 0.1) / 0.7))
+          c.style.opacity = e
+          c.style.transform = `scale(${(1.14 - 0.14 * e).toFixed(3)})`
+        })
+        const o = easeOut(clamp((lt - 1.4) / 1.0))
+        cap.style.opacity = o
+        cap.style.transform = `translateY(${((1 - o) * 26).toFixed(2)}%)`
+        if (kick) kick.style.opacity = (easeOut(clamp((lt - 0.4) / 0.9)) * (1 - clamp((lt - 3.4) / 0.9))).toFixed(3)
       }
     }
   }
 
   function mkDate(sc) {
     const el = div("show-scene show-date")
-    el.innerHTML = `
+    const back = mkBackdrop(sc.bgs || [], sc.dur)
+    el.appendChild(back.el)
+    el.appendChild(div("veil"))
+    const body = div("d-body")
+    body.innerHTML = `
       <p class="d-kicker">${esc(sc.kicker)}</p>
       <h2 class="d-title">${esc(sc.title)}</h2>
       <i class="show-flourish"></i>
       <p class="d-head">${esc(sc.headWord)}</p>
       <p class="d-num"><b>0</b><span>${esc(sc.label)}</span></p>
       <p class="d-sub">${esc(sc.sub)}</p>`
-    const q = (s) => el.querySelector(s)
+    el.appendChild(body)
+    const q = (s) => body.querySelector(s)
     const kicker = q(".d-kicker")
     const title = q(".d-title")
     const fl = q(".show-flourish")
@@ -713,17 +954,19 @@
     const num = q(".d-num")
     const numB = q(".d-num b")
     const sub = q(".d-sub")
+    let lt0 = 0
     const fade = (node, at, span) => {
       const o = easeOut(clamp((lt0 - at) / (span || 0.9)))
       node.style.opacity = o
       node.style.transform = `translateY(${((1 - o) * 14).toFixed(2)}px)`
     }
-    let lt0 = 0
     return {
       el,
-      imgs: [],
+      imgs: back.imgs,
+      vids: [],
       update(lt) {
         lt0 = lt
+        back.update(lt)
         fade(kicker, 0.3)
         fade(title, 0.8)
         const f = easeOut(clamp((lt - 1.4) / 1.0))
@@ -737,44 +980,6 @@
           numB.textContent = v
         }
         fade(sub, 4.3, 1.0)
-      }
-    }
-  }
-
-  function mkWords(sc) {
-    const el = div("show-scene show-words")
-    let bg = null
-    if (sc.img) {
-      bg = mkImg("bg", sc.img, "thumb", false)
-      el.appendChild(bg)
-    }
-    el.appendChild(div("veil"))
-    const text = div("w-text")
-    const chars = Array.from(sc.text).map((ch) => {
-      const s = document.createElement("span")
-      s.className = "c"
-      s.textContent = ch
-      text.appendChild(s)
-      return s
-    })
-    const stamp = div("w-stamp")
-    stamp.textContent = sc.stamp
-    el.append(text, stamp)
-    const cps = 11
-    return {
-      el,
-      imgs: [],
-      update(lt) {
-        const k = clamp(lt / sc.dur)
-        if (bg) bg.style.transform = `scale(${1.05 + 0.06 * k})`
-        chars.forEach((c, j) => {
-          const o = clamp((lt - 1.2 - j / cps) / 0.6)
-          if (c._o !== o) {
-            c._o = o
-            c.style.opacity = o
-          }
-        })
-        stamp.style.opacity = easeOut(clamp((lt - 1.2 - chars.length / cps) / 1.0)) * 0.9
       }
     }
   }
@@ -798,6 +1003,7 @@
     return {
       el,
       imgs: [cim],
+      vids: [],
       update(lt) {
         tiles.forEach((o) => {
           const e = easeOut(clamp((lt - 0.4 - o.t.delay) / 0.7))
@@ -817,16 +1023,23 @@
 
   function mkStats(sc) {
     const el = div("show-scene show-stats")
+    const back = mkBackdrop(sc.bgs || [], sc.dur)
+    el.appendChild(back.el)
+    el.appendChild(div("veil"))
+    const wrap = div("s-wrap")
+    el.appendChild(wrap)
     const rows = sc.rows.map((r) => {
       const row = div("s-row")
       row.innerHTML = `<b>0</b><span>${esc(r.label)}</span>`
-      el.appendChild(row)
+      wrap.appendChild(row)
       return { row, b: row.querySelector("b"), r }
     })
     return {
       el,
-      imgs: [],
+      imgs: back.imgs,
+      vids: [],
       update(lt) {
+        back.update(lt)
         rows.forEach((o, i) => {
           const at = 0.6 + i * 1.1
           const e = easeOut(clamp((lt - at) / 0.9))
@@ -842,7 +1055,16 @@
     }
   }
 
-  const FACTORY = { card: mkCard, photo: mkPhoto, pol: mkPol, date: mkDate, words: mkWords, mosaic: mkMosaic, stats: mkStats }
+  const FACTORY = {
+    overlay: mkOverlay,
+    photo: (sc) => mkSingle(sc, false),
+    video: (sc) => mkSingle(sc, true),
+    pol: mkPol,
+    grid: mkGrid,
+    date: mkDate,
+    mosaic: mkMosaic,
+    stats: mkStats
+  }
 
   // ───────────────────────── 花瓣（时间的纯函数） ─────────────────────────
   const PETAL_COLORS = [[226, 205, 238], [214, 188, 230], [240, 214, 232], [232, 200, 220]]
@@ -929,7 +1151,7 @@
   }
 
   // ───────────────────────── 引擎：render(t) ─────────────────────────
-  const LOOK = 14 // 提前多少秒开始加载后面的照片
+  const LOOK = 14 // 提前多少秒开始加载后面的照片和视频
 
   function createEngine(host, tl, opts) {
     const o = opts || {}
@@ -977,6 +1199,7 @@
       if (mounted.has(sc.id)) return mounted.get(sc.id)
       const m = FACTORY[sc.kind](sc)
       m.el.style.opacity = 0
+      m.el.style.display = "none"
       layers.appendChild(m.el)
       mounted.set(sc.id, m)
       return m
@@ -984,6 +1207,12 @@
     function unmount(sc) {
       const m = mounted.get(sc.id)
       if (!m) return
+      ;(m.vids || []).forEach((v) => {
+        clearTimeout(v._timer)
+        v.pause()
+        v.removeAttribute("src")
+        v.load()
+      })
       m.el.remove()
       mounted.delete(sc.id)
     }
@@ -996,7 +1225,7 @@
       })
     }
 
-    // strict=true（导出视频）：连背景虚化图也要等加载好，这样每一帧都完整
+    // strict=true（导出视频）：连背景图也要等加载好，这样每一帧都完整
     function ready(t, ahead, strict) {
       let ok = true
       tl.scenes.forEach((sc) => {
@@ -1006,13 +1235,14 @@
           ok = false
           return
         }
-        const list = strict ? Array.from(m.el.querySelectorAll("img")) : m.imgs
-        if (list.some((im) => (strict || im._req) && !im._ok)) ok = false
+        const imgs = strict ? Array.from(m.el.querySelectorAll("img")) : m.imgs
+        if (imgs.some((im) => (strict || im._req) && !im._ok)) ok = false
+        if ((m.vids || []).some((v) => !v._ok)) ok = false
       })
       return ok
     }
 
-    function render(t) {
+    function render(t, env) {
       mountWindow(t, LOOK)
       tl.scenes.forEach((sc) => {
         const m = mounted.get(sc.id)
@@ -1020,34 +1250,64 @@
         const lt = t - sc.start
         if (lt < -0.001 || lt > sc.dur + 0.001) {
           if (m.el.style.display !== "none") m.el.style.display = "none"
+          if (m.idle) m.idle()
           return
         }
         if (m.el.style.display === "none") m.el.style.display = ""
         const a = Math.min(sc.fi > 0 ? clamp(lt / sc.fi) : 1, sc.fo > 0 ? clamp((sc.dur - lt) / sc.fo) : 1)
         m.el.style.opacity = easeInOut(a)
-        m.update(lt)
+        m.update(lt, env || {})
       })
       drawPetals(ctx2d, petals, t, W, H, petalLevel(tl.petalKeys, t))
     }
 
+    // 导出时：等画面里的视频真的跳到了指定的那一帧
+    async function settle(t) {
+      const waits = []
+      tl.scenes.forEach((sc) => {
+        if (t < sc.start || t > sc.start + sc.dur) return
+        const m = mounted.get(sc.id)
+        ;(m && m.vids ? m.vids : []).forEach((v) => {
+          if (v._bad) return
+          if (v.seeking || v.readyState < 2) {
+            waits.push(new Promise((res) => {
+              const done = () => {
+                v.removeEventListener("seeked", done)
+                v.removeEventListener("loadeddata", done)
+                res()
+              }
+              v.addEventListener("seeked", done)
+              v.addEventListener("loadeddata", done)
+              setTimeout(done, 6000)
+            }))
+          }
+        })
+      })
+      if (waits.length) await Promise.all(waits)
+    }
+
     function destroy() {
+      tl.scenes.forEach(unmount)
       mounted.clear()
       stage.remove()
     }
 
-    return { stage, layout, render, ready, mountWindow, destroy, size: () => ({ W, H }) }
+    return { stage, layout, render, ready, mountWindow, settle, destroy, size: () => ({ W, H }) }
   }
 
   // ───────────────────────── 网页播放器 ─────────────────────────
   function play(options) {
     const snap = options.snapshot
-    const tl = build(snap, options.cfg)
+    let tl = build(snap, Object.assign({}, options.cfg, { seed: options.seed || 0 }))
     const host = div("show-root")
     document.body.appendChild(host)
     document.body.classList.add("is-showing")
-    const engine = createEngine(host, tl)
+    let engine = createEngine(host, tl)
     const audio = options.audio || null
     const prior = audio ? { vol: audio.volume, muted: audio.muted, paused: audio.paused } : null
+    try {
+      console.log(`[放映] 这次的组合编号：${tl.seed}（网址后加 ?seed=${tl.seed} 可以再看到同一种）`)
+    } catch (e) {}
 
     const ui = div("show-ui")
     ui.innerHTML = `
@@ -1063,7 +1323,7 @@
       <div class="ui-bar"><i id="show-bar"></i></div>
       <div class="ui-end hidden" id="show-end">
         <button type="button" class="ui-pill" data-show="browse">现在，自己慢慢翻</button>
-        <button type="button" class="ui-pill ghost" data-show="again">再看一遍</button>
+        <button type="button" class="ui-pill ghost" data-show="again">换一种组合，再看一遍</button>
       </div>`
     engine.stage.appendChild(ui)
     const $ = (id) => ui.querySelector(id)
@@ -1073,7 +1333,7 @@
     const centerEl = $("#show-center")
     const endEl = $("#show-end")
 
-    const T = tl.duration
+    let T = tl.duration
     let t = 0
     let paused = false
     let buffering = true
@@ -1125,7 +1385,7 @@
       buffering = !ok
       if (!paused && !buffering && t < T) t = Math.min(T, t + dt)
       if (wasBuffering !== buffering) audioSync(true)
-      engine.render(t)
+      engine.render(t, { playing: !paused && !buffering && t < T })
       audioSync(false)
       barEl.style.width = `${(t / T) * 100}%`
       waitEl.classList.toggle("on", buffering && !paused)
@@ -1147,6 +1407,25 @@
       endEl.classList.add("hidden")
       engine.mountWindow(t, LOOK)
       audioSync(true)
+    }
+
+    // 换一种组合：重新抽一遍内容，从头放
+    function reshuffle() {
+      const fresh = Math.floor(Math.random() * 4294967295) || 1
+      engine.destroy()
+      tl = build(snap, Object.assign({}, options.cfg, { seed: fresh }))
+      engine = createEngine(host, tl)
+      engine.stage.appendChild(ui)
+      T = tl.duration
+      try {
+        console.log(`[放映] 这次的组合编号：${tl.seed}`)
+      } catch (e) {}
+      paused = false
+      host.classList.remove("is-paused")
+      centerEl.textContent = ""
+      lastChap = ""
+      buffering = true
+      seek(0)
     }
 
     function togglePause() {
@@ -1210,12 +1489,8 @@
       const act = b.dataset.show
       if (act === "exit") close("exit")
       else if (act === "browse") close("browse")
-      else if (act === "again") {
-        paused = false
-        host.classList.remove("is-paused")
-        centerEl.textContent = ""
-        seek(0)
-      } else if (act === "mute") {
+      else if (act === "again") reshuffle()
+      else if (act === "mute") {
         muted = !muted
         b.classList.toggle("off", muted)
         audioSync(false)
@@ -1233,31 +1508,48 @@
     }
     engine.mountWindow(0, LOOK)
     raf = requestAnimationFrame(frame)
-    return { close, seek, duration: T, timeline: tl }
+    return { close, seek, duration: T, get timeline() { return tl } }
   }
 
   // ───────────────────────── 导出：逐帧取画面 ─────────────────────────
   // 给 _tools/export-show.js 用：页面里不跑时钟，由外面一帧一帧喊 seek(t)。
   function exportMode(options) {
-    const tl = build(options.snapshot, options.cfg)
+    const tl = build(options.snapshot, Object.assign({}, options.cfg, { seed: options.seed || 0 }))
     const host = div("show-root is-export")
     document.body.appendChild(host)
     document.body.classList.add("is-showing", "show-export")
     const engine = createEngine(host, tl, { fill: true, dpr: options.dpr || 2 })
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
     async function seek(t) {
+      const env = { exact: true }
       engine.mountWindow(t, LOOK)
-      engine.render(t)
+      engine.render(t, env)
       const t0 = Date.now()
-      while (!engine.ready(t, 0.01, true) && Date.now() - t0 < 30000) {
+      while (!engine.ready(t, 0.01, true) && Date.now() - t0 < 40000) {
         await sleep(40)
         engine.mountWindow(t, LOOK)
+        engine.render(t, env)
       }
-      engine.render(t)
+      engine.render(t, env)
+      await engine.settle(t)
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
       return true
     }
-    return { duration: tl.duration, timeline: tl, seek, size: engine.size }
+    // 时间线里用到的视频地址（导出前先转码成通用格式，再用 mapVideos 换成本地副本）
+    function videos() {
+      const out = []
+      tl.scenes.forEach((s) => {
+        if (s.kind === "video" && !out.includes(s.video.src)) out.push(s.video.src)
+      })
+      return out
+    }
+    function mapVideos(map) {
+      tl.scenes.forEach((s) => {
+        if (s.kind === "video" && map[s.video.src]) s.video = Object.assign({}, s.video, { src: map[s.video.src] })
+      })
+      return true
+    }
+    return { duration: tl.duration, seed: tl.seed, timeline: tl, seek, size: engine.size, videos, mapVideos }
   }
 
   const api = { CFG, COPY, build, play, exportMode, pickLine, pickQuote, imagesOf }

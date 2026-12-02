@@ -12,6 +12,7 @@
 const { spawn } = require("child_process")
 const http = require("http")
 const fs = require("fs")
+const crypto = require("crypto")
 const os = require("os")
 const path = require("path")
 
@@ -33,6 +34,9 @@ const OUT = path.resolve(root, opt("out", path.join("_export", "给紫钦-放映
 const AUDIO = opt("no-audio", false) ? "" : path.resolve(root, opt("audio", path.join("web", "bgm-flowers.mp3")))
 const W = 540
 const H = 960
+const cacheDir = path.join(root, "_export", "cache")
+// 组合编号：不填就随机一个，并打印出来；想复现同一种组合，用 --seed 编号
+const SEED = Number(opt("seed", 0)) || (Math.floor(Math.random() * 4294967295) || 1)
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const types = {
@@ -44,12 +48,24 @@ function serve() {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       const url = decodeURIComponent(req.url.split("?")[0])
-      const file = path.join(webDir, url === "/" ? "index.html" : url)
-      if (!file.startsWith(webDir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      const isCache = url.startsWith("/__cache/")
+      const baseDir = isCache ? cacheDir : webDir
+      const file = path.join(baseDir, isCache ? url.slice(9) : url === "/" ? "index.html" : url)
+      if (!file.startsWith(baseDir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
         res.writeHead(404)
         return res.end("not found")
       }
-      res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-store" })
+      const size = fs.statSync(file).size
+      const head = { "Content-Type": types[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-store", "Accept-Ranges": "bytes" }
+      const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || "")
+      if (range) {
+        // 视频需要支持"从中间读"，否则无法精确跳帧
+        const a = range[1] ? Number(range[1]) : 0
+        const b = range[2] ? Number(range[2]) : size - 1
+        res.writeHead(206, Object.assign(head, { "Content-Range": `bytes ${a}-${b}/${size}`, "Content-Length": b - a + 1 }))
+        return fs.createReadStream(file, { start: a, end: b }).pipe(res)
+      }
+      res.writeHead(200, Object.assign(head, { "Content-Length": size }))
       fs.createReadStream(file).pipe(res)
     })
     server.listen(0, "127.0.0.1", () => resolve(server))
@@ -74,6 +90,65 @@ function ffmpegPath() {
   } catch (e) {
     return "ffmpeg"
   }
+}
+
+function run(cmd, cmdArgs) {
+  return new Promise((resolve) => {
+    const p = spawn(cmd, cmdArgs, { stdio: ["ignore", "ignore", "pipe"] })
+    let err = ""
+    p.stderr.on("data", (d) => (err += d))
+    p.on("close", (code) => resolve({ code, err }))
+  })
+}
+
+// 下载文件。Node 自带的 fetch 不走系统代理，公司网络下会连不上，所以失败后在 Windows 上改用 PowerShell（会走系统代理）。
+async function download(url, dest) {
+  try {
+    const ctl = new AbortController()
+    const timer = setTimeout(() => ctl.abort(), 12000)
+    const res = await fetch(url, { signal: ctl.signal })
+    clearTimeout(timer)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()))
+    return
+  } catch (e) {
+    if (process.platform !== "win32") throw new Error(`视频下载失败：${e.message}`)
+  }
+  const r = await run("powershell", ["-NoProfile", "-Command", `$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri '${url}' -OutFile '${dest}'`])
+  if (r.code !== 0) throw new Error(`视频下载失败：${r.err.slice(0, 200)}`)
+}
+
+// 手机拍的视频常是 HEVC / HDR，电脑上的 Chrome 不一定解得开，颜色也会发灰。
+// 导出前先把用到的几段视频转成通用的 H.264（HDR 转成普通色彩），缓存在 _export/cache，再让页面改用这些副本。
+async function prepareVideos(ev) {
+  const urls = await ev("window.__show.videos()")
+  if (!urls || !urls.length) return
+  fs.mkdirSync(cacheDir, { recursive: true })
+  const ff = ffmpegPath()
+  const map = {}
+  for (let i = 0; i < urls.length; i++) {
+    const url = urls[i]
+    const name = "v" + crypto.createHash("md5").update(url).digest("hex").slice(0, 10) + ".mp4"
+    const out = path.join(cacheDir, name)
+    if (!fs.existsSync(out)) {
+      console.log(`  处理视频 ${i + 1}/${urls.length}…`)
+      const raw = path.join(cacheDir, name + ".src")
+      await download(url, raw)
+      const probe = await run(ff, ["-hide_banner", "-i", raw])
+      const hdr = /arib-std-b67|smpte2084|bt2020/.test(probe.err)
+      const vf = "scale='min(1080,iw)':-2," + (hdr
+        ? "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+        : "format=yuv420p")
+      const r = await run(ff, ["-y", "-hide_banner", "-loglevel", "error", "-i", raw, "-t", "10", "-an", "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "12", "-movflags", "+faststart", out])
+      fs.rmSync(raw, { force: true })
+      if (r.code !== 0) {
+        console.error("  这段视频转码失败，会用封面照片代替：", r.err.split("\n").slice(-3).join(" "))
+        continue
+      }
+    }
+    map[url] = `/__cache/${name}`
+  }
+  await ev(`window.__show.mapVideos(${JSON.stringify(map)})`)
 }
 
 async function main() {
@@ -137,7 +212,18 @@ async function main() {
     source: `sessionStorage.setItem("om_ok","hzq");sessionStorage.setItem("om_key","hzq");sessionStorage.setItem("om_bgm","off");sessionStorage.setItem("om_show_seen","1")`
   })
   console.log("正在打开页面，读取云端内容…")
-  await send("Page.navigate", { url: `${base}/?export=1&dpr=${SCALE}` })
+  console.log(`组合编号：${SEED}（之后加 --seed ${SEED} 可以重新得到同一部）`)
+  if (opt("web", false)) {
+    // 调试用：按网页上真实的方式播放（不是导出），隔几秒执行 --eval 的表达式并打印
+    await send("Page.navigate", { url: `${base}/?show=1&seed=${SEED}` })
+    for (let i = 0; i < Number(opt("rounds", 4)); i++) {
+      await sleep(Number(opt("every", 4000)))
+      console.log(JSON.stringify(await ev(String(opt("eval", "document.title"))).catch((e) => "ERR " + e.message)))
+    }
+    cleanup()
+    return
+  }
+  await send("Page.navigate", { url: `${base}/?export=1&dpr=${SCALE}&seed=${SEED}` })
   let ready = false
   for (let i = 0; i < 240 && !ready; i++) {
     await sleep(500)
@@ -147,13 +233,20 @@ async function main() {
   const duration = await ev("window.__show.duration")
   console.log(`放映总长 ${duration.toFixed(1)} 秒`)
 
+  if (opt("eval", false)) {
+    // 调试用：在页面里执行一段表达式并打印结果
+    console.log(JSON.stringify(await ev(String(opt("eval", ""))), null, 1))
+    cleanup()
+    return
+  }
+
   if (opt("list", false)) {
-    // 用线上真实数据，把整部片子每一幕的文字列出来，方便逐条检查
+    // 用线上真实数据，把整部片子每一幕列出来，方便逐条检查（同一个 --seed 就是同一种组合）
     const rows = await ev(`window.__show.timeline.scenes.map((s) => ({
       start: s.start, dur: s.dur, kind: s.kind, warn: !!s.warn,
-      text: s.kind === "card" ? s.lines.map((l) => l.text || "—").join(" / ")
-        : s.kind === "photo" || s.kind === "pol" ? (s.title || "(无标题)") + " ｜ " + (s.quote || "")
-        : s.kind === "words" ? s.stamp + " ｜ " + s.text
+      text: s.kind === "overlay" ? "[" + (s.bgs || []).length + "张底图] " + s.lines.map((l) => l.text || "—").join(" / ")
+        : s.kind === "photo" || s.kind === "video" ? (s.kicker ? "〔" + s.kicker + "〕" : "") + (s.title || "(无标题)") + " ｜ " + (s.quote || "")
+        : s.kind === "pol" || s.kind === "grid" ? (s.kicker ? "〔" + s.kicker + "〕" : "") + "[" + s.imgs.length + "张] " + (s.title || "(无标题)") + " ｜ " + (s.quote || "")
         : s.kind === "date" ? s.kicker + " " + s.title + " " + s.headWord + " " + s.to + s.label + " ｜ " + s.sub
         : s.kind === "stats" ? s.rows.map((r) => r.to + r.label).join(" / ")
         : s.line || ""
@@ -164,6 +257,8 @@ async function main() {
     cleanup()
     return
   }
+
+  await prepareVideos(ev)
 
   const shoot = async (t, format = "jpeg") => {
     await ev(`window.__show.seek(${t})`)
