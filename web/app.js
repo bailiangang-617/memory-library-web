@@ -1692,6 +1692,12 @@ function renderDoor() {
       </div>
     </section>
     <div class="doors single">
+      <button class="door door-show" data-act="play-show" type="button">
+        <span class="door-copy">
+          <strong>放映</strong>
+          <em>把我们放成一部短片，配上音乐</em>
+        </span>
+      </button>
       ${doorHtml("us", "看我们", "第一张照片，到如今")}
     </div>
   `
@@ -3182,6 +3188,79 @@ function prefersQuietMotion() {
   return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
+// ───────────── 放映：整个网站放成一部短片（逻辑在 show.js） ─────────────
+// 只把"放映要用的数据"整理成一份快照交给 show.js，放映本身不碰页面其它状态。
+function showSnapshot() {
+  const toImgs = (entry) => mediaFiles(entry).map((file) => {
+    const small = thumbSrc(file)
+    if (file.mime.startsWith("video/")) return small ? { src: small, thumb: small } : null
+    const src = fileUrl(file)
+    return src ? { src, thumb: small || src } : null
+  }).filter(Boolean)
+  const cover = coverPhoto()
+  const coverSrc = cover && !cover.mime.startsWith("video/") ? fileUrl(cover) : ""
+  return {
+    now: Date.now(),
+    cover: coverSrc ? { src: coverSrc, thumb: thumbSrc(cover) || coverSrc } : null,
+    entries: bookEntries().map((entry) => ({
+      id: entry.id,
+      title: entry.title && entry.title !== kindLabel(entry.type) ? entry.title : "",
+      body: entry.body || "",
+      at: entry.happenedAt || entry.createdAt || 0,
+      images: toImgs(entry)
+    })),
+    toyous: toyousEntries().map((entry) => ({
+      id: entry.id,
+      body: entry.body || "",
+      at: entry.createdAt || entry.happenedAt || 0,
+      images: toImgs(entry)
+    })),
+    dates: archiveData().dates || []
+  }
+}
+
+let showHandle = null
+
+function startShow() {
+  if (showHandle) return
+  if (!window.Show) {
+    flashNote("放映还没准备好，刷新一下再试")
+    return
+  }
+  const snap = showSnapshot()
+  if (!snap.entries.some((item) => item.images.length) && !snap.toyous.length) {
+    flashNote("还没有内容可以放映，先写下几页吧")
+    return
+  }
+  sessionStorage.setItem("om_show_seen", "1")
+  stopTaleTimer()
+  const audio = $("bgm")
+  showHandle = window.Show.play({
+    snapshot: snap,
+    audio,
+    muted: sessionStorage.getItem("om_bgm") === "off",
+    onExit: () => {
+      showHandle = null
+      if (audio) {
+        const quiet = sessionStorage.getItem("om_bgm") === "off"
+        if (quiet) audio.pause()
+        else audio.play().catch(() => {})
+      }
+      state.tab = "us"
+      state.archive = ""
+      state.tale = { book: "us", phase: "wall", index: 0, scenes: [] }
+      render()
+    }
+  })
+}
+
+// 导出视频用：页面不播放，由 _tools/export-show.js 一帧一帧取画面
+function startShowExport() {
+  const snap = showSnapshot()
+  window.__show = window.Show.exportMode({ snapshot: snap, dpr: Number(new URLSearchParams(location.search).get("dpr")) || 2 })
+  window.__showReady = true
+}
+
 function openTheBook() {
   const folio = $("folio")
   $("gate").classList.add("hidden")
@@ -3207,6 +3286,9 @@ function unlock() {
   }
   rememberGate(code)
   openTheBook()
+  // 别人（只读口令）第一次翻开时，先放映给她看；自己用编辑口令进来则回到封面，按需点"放映"
+  const wantShow = new URLSearchParams(location.search).get("show") === "1"
+  if (wantShow || (!canWrite() && !sessionStorage.getItem("om_show_seen"))) startShow()
 }
 
 function onSheetClick(event) {
@@ -3371,6 +3453,10 @@ async function onMainClick(event) {
   }
   if (act.dataset.act === "tale-next") {
     taleNext()
+    return
+  }
+  if (act.dataset.act === "play-show") {
+    startShow()
     return
   }
   if (act.dataset.act === "relock") {
@@ -4000,12 +4086,19 @@ async function boot() {
     }
     return
   }
+  const query = new URLSearchParams(location.search)
+  if (query.get("export") === "1" && gateOpen()) {
+    $("gate").classList.add("hidden")
+    startShowExport()
+    return
+  }
   if (gateOpen()) {
     $("gate").classList.add("hidden")
     $("app").classList.remove("hidden")
     startBgm()
   }
   render()
+  if (gateOpen() && query.get("show") === "1") startShow()
 }
 
 boot()
