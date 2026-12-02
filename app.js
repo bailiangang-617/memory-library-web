@@ -654,7 +654,7 @@ function applyBgm() {
   const keepOn = sessionStorage.getItem("om_bgm") !== "off" && !audio.paused
   audio.src = next
   audio.dataset.src = next
-  audio.volume = 0.78
+  audio.volume = 1
   if (keepOn) audio.play().catch(() => {})
 }
 
@@ -3123,7 +3123,7 @@ function startBgm() {
   if (!audio || !btn) return
   $("bgm-dock")?.classList.remove("hidden")
   applyBgm()
-  audio.volume = 0.78
+  audio.volume = 1
   const muted = sessionStorage.getItem("om_bgm") === "off"
   if (muted) {
     audio.pause()
