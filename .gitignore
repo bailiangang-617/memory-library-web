@@ -1,4 +1,6 @@
 app/node_modules/
+cloud-fn/**/node_modules/
+cloud-fn/_tmp*
 app/.expo/
 app/dist/
 web/.chrome-profile/
@@ -6,3 +8,5 @@ web/chrome-*.txt
 web/*.png
 .DS_Store
 Thumbs.db
+_inbox/
+_export/
