@@ -138,6 +138,83 @@ body.is-showing #petals { display: none !important; }
 .show-catalog .c-cloud span { font-size: calc(var(--u) * 3.3); letter-spacing: 0.1em; color: rgba(246, 237, 249, 0.92); opacity: 0; white-space: nowrap; }
 .show-catalog .c-cloud span:nth-child(3n) { color: #e8d3a6; }
 
+/* 信笺：我写的话，写在一张信纸上 */
+.show-paper .veil,
+.show-sky .veil {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 50%, rgba(10, 5, 16, 0.38) 0%, rgba(10, 5, 16, 0.62) 100%);
+}
+.show-sky .veil { background: radial-gradient(ellipse at 50% 60%, rgba(10, 5, 16, 0.5) 0%, rgba(10, 5, 16, 0.72) 100%); }
+.show-paper .p-card {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 50%;
+  padding: calc(var(--u) * 7) calc(var(--u) * 7) calc(var(--u) * 6);
+  background: linear-gradient(158deg, #fcf6ec 0%, #f3e9d8 100%);
+  border-radius: calc(var(--u) * 0.8);
+  box-shadow: 0 calc(var(--u) * 3) calc(var(--u) * 9) rgba(0, 0, 0, 0.55), inset 0 0 calc(var(--u) * 8) rgba(160, 120, 80, 0.12);
+  color: #4a3550;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.show-paper .p-card p { margin: 0; }
+.show-paper .p-date { text-align: right; font-size: calc(var(--u) * 3.1); letter-spacing: 0.22em; color: #a88650; opacity: 0; margin-bottom: calc(var(--u) * 3) !important; }
+.show-paper .p-hello { font-size: calc(var(--u) * 4.6); letter-spacing: 0.1em; margin-bottom: calc(var(--u) * 2.4) !important; }
+.show-paper .p-body p { font-size: calc(var(--u) * 4.5); line-height: 2.05; letter-spacing: 0.08em; text-indent: 0; margin-bottom: calc(var(--u) * 0.6) !important; text-wrap: pretty; }
+.show-paper .c { opacity: 0; }
+.show-paper .p-foot { display: flex; align-items: center; justify-content: space-between; margin-top: calc(var(--u) * 4.5); }
+.show-paper .p-sign { font-size: calc(var(--u) * 4.6); letter-spacing: 0.2em; opacity: 0; }
+.show-paper .p-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--u) * 10);
+  height: calc(var(--u) * 10);
+  border-radius: 50%;
+  background: #8a4f9e;
+  color: #f8ecf6;
+  font-size: calc(var(--u) * 5.2);
+  box-shadow: 0 0 0 calc(var(--u) * 0.5) rgba(138, 79, 158, 0.35);
+  opacity: 0;
+}
+
+/* 字句星河 */
+.show-sky .c-head {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 5%;
+  text-align: center;
+  opacity: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 1.6);
+  text-shadow: 0 0 calc(var(--u) * 2.4) rgba(0, 0, 0, 0.85);
+}
+.show-sky .c-head p { margin: 0; }
+.show-sky .c-kick { font-size: calc(var(--u) * 3.8); letter-spacing: 0.28em; color: #e8d3a6; }
+.show-sky .c-num { display: flex; align-items: baseline; gap: 0.2em; color: #f6edf9; }
+.show-sky .c-num b { font-size: calc(var(--u) * 20); font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
+.show-sky .c-num span { font-size: calc(var(--u) * 5.4); color: #e8d3a6; }
+.show-sky .c-sub { font-size: calc(var(--u) * 3.6); letter-spacing: 0.2em; color: rgba(246, 237, 249, 0.92); opacity: 0; }
+.show-sky .sk-lines { position: absolute; inset: 0; overflow: hidden; }
+.show-sky .sk {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  white-space: nowrap;
+  font-size: calc(var(--u) * 3.7);
+  letter-spacing: 0.12em;
+  color: #f6edf9;
+  opacity: 0;
+  text-shadow: 0 0 calc(var(--u) * 2.2) rgba(214, 188, 230, 0.75), 0 0 calc(var(--u) * 0.8) rgba(0, 0, 0, 0.9);
+  will-change: transform, opacity;
+}
+.show-sky .sk.gold { color: #f0dcb0; text-shadow: 0 0 calc(var(--u) * 2.2) rgba(232, 200, 140, 0.7), 0 0 calc(var(--u) * 0.8) rgba(0, 0, 0, 0.9); }
+
 /* 视频 / 角标 / 四宫格 / 带照片的想你 */
 .show-photo .box .poster { position: absolute; max-width: 100%; max-height: 100%; }
 .show-photo .box .vid {

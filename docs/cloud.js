@@ -1,4 +1,5 @@
 const THUMB_NAME = "__thumb"
+const CLIP_NAME = "__clip" // 放映专用的小视频（由 _tools/make-clips.js 生成），和原视频存在同一个 files 里
 
 const Cloud = {
   on() {
@@ -145,6 +146,7 @@ const Cloud = {
           fileID: file.fileID || ""
         })
         if (file.thumbFileID) out.push(this.thumbRecord(file))
+        if (file.clipFileID) out.push(this.clipRecord(file))
         continue
       }
       if (!file.blob) continue
@@ -176,18 +178,35 @@ const Cloud = {
     }
   },
 
-  // 缩略图和原图存在同一个 files 里，读出来时合并回原图上
+  clipRecord(file) {
+    return {
+      id: `${file.id}_c`,
+      name: CLIP_NAME,
+      mime: "video/mp4",
+      fileID: file.clipFileID,
+      url: file.clipUrl || ""
+    }
+  },
+
+  // 缩略图、放映小视频和原文件存在同一个 files 里，读出来时合并回原文件上
   foldThumbs(files) {
     const thumbs = new Map()
+    const clips = new Map()
     const rest = []
     for (const file of files || []) {
       if (file && file.name === THUMB_NAME) thumbs.set(String(file.id).replace(/_t$/, ""), file)
+      else if (file && file.name === CLIP_NAME) clips.set(String(file.id).replace(/_c$/, ""), file)
       else rest.push(file)
     }
-    if (!thumbs.size) return rest
+    if (!thumbs.size && !clips.size) return rest
     return rest.map((file) => {
       const thumb = thumbs.get(file.id)
-      return thumb ? { ...file, thumbFileID: thumb.fileID || "", thumbUrl: thumb.url || "" } : file
+      const clip = clips.get(file.id)
+      if (!thumb && !clip) return file
+      const out = { ...file }
+      if (thumb) Object.assign(out, { thumbFileID: thumb.fileID || "", thumbUrl: thumb.url || "" })
+      if (clip) Object.assign(out, { clipFileID: clip.fileID || "", clipUrl: clip.url || "" })
+      return out
     })
   },
 

@@ -234,6 +234,19 @@ function thumbSrc(file) {
   return ""
 }
 
+// 放映专用的小视频（10 秒、720p、H.264）：比原视频小得多，网页里播放不卡。没有就返回空，调用方退回原视频。
+function clipSrc(file) {
+  if (!file) return ""
+  if (file.clipUrl) return file.clipUrl
+  if (file.clipFileID) {
+    const path = String(file.clipFileID).replace(/^cloud:\/\/[^/]+\//, "")
+    if (path && path !== file.clipFileID) {
+      return `https://7a69-ziqinghuiyilu-d0gzmlqwm75797fd9-1485207164.tcb.qcloud.la/${path}`
+    }
+  }
+  return ""
+}
+
 const THUMB_EDGE = 320
 
 async function makeThumbBlob(file) {
@@ -3194,8 +3207,14 @@ function showSnapshot() {
   const toImgs = (entry) => mediaFiles(entry).map((file) => {
     const small = thumbSrc(file)
     const src = fileUrl(file)
-    if (file.mime.startsWith("video/")) return src ? { src, thumb: small || "", video: true } : null
-    return src ? { src, thumb: small || src } : null
+    if (file.mime.startsWith("video/")) {
+      // 优先播放放映小视频；它出问题时，show.js 会退回原视频（orig）
+      const clip = clipSrc(file)
+      return src || clip ? { src: clip || src, orig: clip ? src : "", thumb: small || "", video: true } : null
+    }
+    // key：同一张照片重复上传过时，用"文件名+大小"认出来，放映里只放一次
+    const key = file.name && file.size ? `${file.name}:${file.size}` : ""
+    return src ? { src, thumb: small || src, key } : null
   }).filter(Boolean)
   const cover = coverPhoto()
   const coverSrc = cover && !cover.mime.startsWith("video/") ? fileUrl(cover) : ""
