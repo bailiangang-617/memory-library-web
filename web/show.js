@@ -832,6 +832,12 @@
       else done()
     }
     el.onerror = () => {
+      // 缩好的图加载不出来时，先换原图，再换小缩略图
+      if (!el._origTry && rec.orig && el.getAttribute("src") !== rec.orig) {
+        el._origTry = true
+        el.src = rec.orig
+        return
+      }
       if (!el._retry && rec.thumb && rec.thumb !== rec.src && el.getAttribute("src") !== rec.thumb) {
         el._retry = true
         el.src = rec.thumb
