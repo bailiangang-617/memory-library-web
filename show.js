@@ -682,8 +682,9 @@
       const gap = clamp(17 / n, 0.45, 1.0)
       add({
         kind: "sky", lines: skyLines, gap, total: totalChars, count: letters.length, bgs: fresh(2),
-        kick: pick(COPY.sky.kick), unit: COPY.sky.unit, sub: pick(COPY.sky.sub), life: 8.6,
-        dur: 3.4 + (n - 1) * gap + 8.6 + 2.0, fi: 1.4, fo: 1.2
+        kick: pick(COPY.sky.kick), unit: COPY.sky.unit, sub: pick(COPY.sky.sub), life: 11,
+        // 每句从屏幕最下方一路升到最上方；最后一句升到约一半高度就收尾（不等它爬到顶）
+        dur: 3.4 + (n - 1) * gap + 4.4, fi: 1.4, fo: 1.4
       }, 0.3)
     }
 
@@ -1475,13 +1476,16 @@
             }
             return
           }
-          const a = easeOut(clamp(k / 0.14)) * (1 - easeOut(clamp((k - 0.76) / 0.24)))
+          const top = 105 - 112 * k // 从屏幕底下一路升到屏幕上沿之外，整屏都铺满
+          // 走到顶部的标题数字那一带时几乎隐去，不压住数字和字幕
+          const dim = 0.05 + 0.95 * clamp((top - 27) / 15)
+          const a = easeOut(clamp(k / 0.07)) * (1 - easeOut(clamp((k - 0.93) / 0.07))) * dim
           o.s._o = a
           o.s.style.opacity = a.toFixed(3)
           const x = o.x + Math.sin(lt * 0.8 + o.ph) * 1.4
           o.s.style.transform = `translate3d(-50%,0,0)`
           o.s.style.left = `${x.toFixed(2)}%`
-          o.s.style.top = `${(100 - 62 * k).toFixed(2)}%`
+          o.s.style.top = `${top.toFixed(2)}%`
         })
       }
     }
