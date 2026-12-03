@@ -13,11 +13,12 @@
 
   // ───────────────────────── 可调参数 ─────────────────────────
   const CFG = {
-    photoScenes: 14, // 主线里"一组照片"的幕数（每幕可能是单张、多张拼贴或相册）
+    photoScenes: 12, // 主线里"一组照片"的幕数（每幕可能是单张、多张拼贴或相册）
     montages: 3, // 主线里额外穿插几幕"四宫格"，让更多照片露面
     videoScenes: 3, // 主线里最多放几段视频
-    letterScenes: 4, // 每次抽几条"想你"的一句话，穿插在后半段（每次随机抽不同的）
-    letterPapers: 2, // 另外抽几封"信笺"：把我写的一整段话，在信纸上一个字一个字写出来
+    wallCards: 30, // "信的全集"里最多同时摆出多少封信
+    letterScenes: 3, // 每次抽几条"想你"的一句话，穿插在后半段（每次随机抽不同的）
+    letterPapers: 3, // 另外抽几封"信笺"：把我写的一整段话，在信纸上一个字一个字写出来
     paperChars: 110, // 每封信笺最多多少字
     skyLines: 22, // "字句星河"里最多升起多少句
     letterChars: 34, // "想你"每条最多摘多少字
@@ -84,6 +85,12 @@
       hello: ["紫钦：", "亲爱的紫钦：", "写给紫钦："],
       sign: ["荣钢", "想你的荣钢"],
       seal: "钦"
+    },
+    // 信的全集：写过的每一封信，一封一封摆出来，数一数一共有多少
+    wall: {
+      kick: ["我一共写了", "写给你的信，一共有"],
+      unit: "封",
+      sub: ["每一封，都是写给你的。", "每一封，我都写得很认真。", "纸短情长，怎么写也写不完。"]
     },
     // 字句星河：我写的那么多句想你，像星星一样一句一句升起来
     sky: {
@@ -508,7 +515,7 @@
       const chars = x.p.reduce((n, s) => n + Array.from(s).length, 0)
       return {
         kind: "paper", hello: pick(COPY.paper.hello), date: cnMonthDay(new Date(x.t.at)), sents: x.p, sign: pick(COPY.paper.sign),
-        seal: COPY.paper.seal, letterId: x.t.id, bgs: fresh(1), cps: 8, dur: 2.4 + chars / 8 + 5.5, fi: 1.4, fo: 1.2
+        seal: COPY.paper.seal, letterId: x.t.id, bgs: fresh(1), cps: 10, dur: 2.4 + chars / 10 + 4.6, fi: 1.4, fo: 1.2
       }
     })
 
@@ -538,6 +545,23 @@
         kind: "photo", letter: true, img: fresh(1)[0], title: cnMonthDay(new Date(x.t.at)), quote: line, letterId: x.t.id, warn: x.fallback,
         kicker: pick(COPY.letterKickers), at: ref.at || 0, dir: R() < 0.5 ? 1 : -1, dur: clamp(2.4 + n / 11 + 2.2, 5.6, 8.2), fi: 1.0, fo: 1.0
       })
+    })
+
+    // 信的全集：每一封都摆出来，一封一封落下，上面写着日期和其中一句
+    const wallList = letters.length > cfg.wallCards
+      ? Array.from({ length: cfg.wallCards }, (_, i) => letters[Math.floor((i * letters.length) / cfg.wallCards)])
+      : letters.slice()
+    const wallRows = Math.max(1, Math.ceil(wallList.length / 3))
+    const wallCards = wallList.map((t, i) => {
+      const meta = {}
+      let text = pickLine(t.body, 12, meta)
+      if (meta.blocked || meta.score < 1.5 || /[她他]/.test(text)) text = ""
+      return {
+        date: cnMonthDay(new Date(t.at)), text,
+        x: 18 + (i % 3) * 32 + (R() - 0.5) * 2.4,
+        y: 32 + ((Math.floor(i / 3) + 0.5) * 64) / wallRows + (R() - 0.5) * 1.2,
+        r: (R() - 0.5) * 7
+      }
     })
 
     // 字句星河：每一段想你里挑一句最好的，按写的先后升起来
@@ -619,6 +643,14 @@
     // 故事讲完，把心里话写出来：先是几封信，再是字句星河
     if (paperScenes.length || skyLines.length >= 5) chapter("写给你的话", 0.6)
     paperScenes.forEach((sc, i) => add(sc, i === 0 ? 0.3 : 0.4))
+    if (wallCards.length >= 6) {
+      const step = clamp(6.5 / wallCards.length, 0.16, 0.3)
+      add({
+        kind: "wall", cards: wallCards, rows: wallRows, cardH: clamp(((64 * 1.77) / wallRows) * 1.2, 9, 20), count: letters.length, step,
+        kick: pick(COPY.wall.kick), unit: COPY.wall.unit, sub: pick(COPY.wall.sub), bgs: fresh(2),
+        dur: 2.6 + wallCards.length * step + 6, fi: 1.3, fo: 1.2
+      }, 0.3)
+    }
     if (skyLines.length >= 5) {
       const n = skyLines.length
       const gap = clamp(11 / n, 0.6, 1.0)
@@ -1311,6 +1343,61 @@
     }
   }
 
+  // 信的全集：写过的每一封信，一封一封落下来，摆满屏幕；顶上的数字随着信一起增加
+  function mkWall(sc) {
+    const el = div("show-scene show-wall")
+    const back = mkBackdrop(sc.bgs || [], sc.dur)
+    el.appendChild(back.el)
+    el.appendChild(div("veil"))
+    const head = div("c-head")
+    head.innerHTML = `
+      <p class="c-kick">${esc(sc.kick)}</p>
+      <p class="c-num"><b>0</b><span>${esc(sc.unit)}</span></p>
+      <i class="show-flourish"></i>
+      <p class="c-sub">${esc(sc.sub)}</p>`
+    el.appendChild(head)
+    const holder = div("w-cards")
+    el.appendChild(holder)
+    const T0 = 2.6
+    const cards = sc.cards.map((c, i) => {
+      const d = div("w-card")
+      d.style.left = `${c.x.toFixed(2)}%`
+      d.style.top = `${c.y.toFixed(2)}%`
+      d.style.height = `calc(var(--u) * ${sc.cardH.toFixed(2)})`
+      d.innerHTML = `<i class="w-date">${esc(c.date)}</i><span class="w-text">${esc(c.text)}</span>`
+      holder.appendChild(d)
+      return { d, c, t0: T0 + i * sc.step }
+    })
+    const numB = head.querySelector("b")
+    const fl = head.querySelector(".show-flourish")
+    const sub = head.querySelector(".c-sub")
+    return {
+      el,
+      imgs: back.imgs,
+      vids: [],
+      update(lt) {
+        back.update(lt)
+        head.style.opacity = easeOut(clamp((lt - 0.5) / 1.1))
+        let landed = 0
+        cards.forEach((o) => {
+          const e = easeOut(clamp((lt - o.t0) / 0.6))
+          if (lt >= o.t0 + 0.3) landed += 1
+          o.d.style.opacity = e
+          o.d.style.transform = `translate(-50%, -50%) translateY(${((1 - e) * -140).toFixed(1)}%) rotate(${(o.c.r + (1 - e) * -9).toFixed(2)}deg) scale(${(1.18 - 0.18 * e).toFixed(3)})`
+        })
+        const v = cards.length ? Math.min(sc.count, Math.round((sc.count * landed) / cards.length)) : 0
+        if (numB._v !== v) {
+          numB._v = v
+          numB.textContent = v
+        }
+        const f = easeOut(clamp((lt - 1.4) / 1.0))
+        fl.style.opacity = f
+        fl.style.transform = `scaleX(${f})`
+        sub.style.opacity = easeOut(clamp((lt - T0 + 0.6 + cards.length * sc.step * 0.6) / 1.2))
+      }
+    }
+  }
+
   // 字句星河：每一段想你里最好的一句，像星星一样从下面慢慢升起；顶上数着我一共写了多少个字
   function mkSky(sc) {
     const el = div("show-scene show-sky")
@@ -1418,6 +1505,7 @@
     mosaic: mkMosaic,
     catalog: mkCatalog,
     paper: mkPaper,
+    wall: mkWall,
     sky: mkSky,
     stats: mkStats
   }
