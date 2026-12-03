@@ -66,7 +66,9 @@ async function download(url, dest) {
   } catch (e) {
     if (process.platform !== "win32") throw new Error(`下载失败：${e.message}`)
   }
-  const r = await run("powershell", ["-NoProfile", "-Command", `$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri '${url}' -OutFile '${dest}'`])
+  // 公司代理需要用当前登录账号认证，所以带上 -ProxyUseDefaultCredentials
+  const proxy = process.env.HTTPS_PROXY ? `-Proxy '${process.env.HTTPS_PROXY}' -ProxyUseDefaultCredentials` : ""
+  const r = await run("powershell", ["-NoProfile", "-Command", `$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing ${proxy} -Uri '${url}' -OutFile '${dest}'`])
   if (r.code !== 0) throw new Error(`下载失败：${r.err.slice(0, 200)}`)
 }
 
