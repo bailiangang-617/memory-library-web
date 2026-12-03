@@ -192,10 +192,33 @@ function deleteEntry(id) {
   })
 }
 
+// 云端内容的本地副本：直接进放映时先用它开场（云端读取要 3~5 秒），同时在后台读最新的，下一次放映就是新的
+const LIST_CACHE = "om_list_cache_v1"
+function writeListCache(list) {
+  try {
+    localStorage.setItem(LIST_CACHE, JSON.stringify(list))
+  } catch (error) {
+    // 存不下就算了，只是下次开场慢一点
+  }
+}
+function readListCache() {
+  try {
+    const list = JSON.parse(localStorage.getItem(LIST_CACHE) || "null")
+    return Array.isArray(list) && list.length ? list : null
+  } catch (error) {
+    return null
+  }
+}
+function sortedEntries(list) {
+  return list.map(fromStored).sort((a, b) => (b.happenedAt || 0) - (a.happenedAt || 0))
+}
+
 async function loadAll() {
   if (window.Cloud && Cloud.on()) {
     await Cloud.ready()
-    state.entries = (await Cloud.list()).map(fromStored).sort((a, b) => (b.happenedAt || 0) - (a.happenedAt || 0))
+    const list = await Cloud.list()
+    writeListCache(list)
+    state.entries = sortedEntries(list)
     return
   }
   const entries = await getAll()
@@ -3202,6 +3225,13 @@ function prefersQuietMotion() {
 }
 
 // ───────────── 放映：整个网站放成一部短片（逻辑在 show.js） ─────────────
+// 云存储自带“即时缩图”：网址后面加参数就返回缩小后的图（保留拍照方向信息，浏览器照常转正）。只对云端的静态图用，其它原样返回。
+function showImgUrl(url, mime) {
+  if (!url || !/\.tcb\.qcloud\.la\//.test(url) || /[?#]/.test(url)) return url
+  if (!/^image\/(jpeg|png|webp)$/.test(mime || "")) return url
+  return `${url}?imageMogr2/thumbnail/1800x1800%3E/quality/80`
+}
+
 // 只把"放映要用的数据"整理成一份快照交给 show.js，放映本身不碰页面其它状态。
 function showSnapshot() {
   const toImgs = (entry) => mediaFiles(entry).map((file) => {
@@ -3214,13 +3244,16 @@ function showSnapshot() {
     }
     // key：同一张照片重复上传过时，用"文件名+大小"认出来，放映里只放一次
     const key = file.name && file.size ? `${file.name}:${file.size}` : ""
-    return src ? { src, thumb: small || src, key } : null
+    // 放映里照片只需要屏幕那么大：让云存储缩成 1800 像素长边（几百 KB），原图平均 1.2MB、最大十几 MB，网络慢时就是卡顿的来源
+    const fast = showImgUrl(src, file.mime)
+    return src ? { src: fast, orig: fast !== src ? src : "", thumb: small || src, key } : null
   }).filter(Boolean)
   const cover = coverPhoto()
   const coverSrc = cover && !cover.mime.startsWith("video/") ? fileUrl(cover) : ""
+  const coverFast = showImgUrl(coverSrc, cover && cover.mime)
   return {
     now: Date.now(),
-    cover: coverSrc ? { src: coverSrc, thumb: thumbSrc(cover) || coverSrc } : null,
+    cover: coverSrc ? { src: coverFast, orig: coverFast !== coverSrc ? coverSrc : "", thumb: thumbSrc(cover) || coverSrc } : null,
     entries: bookEntries().map((entry) => ({
       id: entry.id,
       title: entry.title && entry.title !== kindLabel(entry.type) ? entry.title : "",
@@ -3242,18 +3275,19 @@ function showSnapshot() {
 let showHandle = null
 
 function startShow() {
-  if (showHandle) return
+  if (showHandle) return true
   if (!window.Show) {
     flashNote("放映还没准备好，刷新一下再试")
-    return
+    return false
   }
   const snap = showSnapshot()
   if (!snap.entries.some((item) => item.images.length) && !snap.toyous.length) {
     flashNote("还没有内容可以放映，先写下几页吧")
-    return
+    return false
   }
   sessionStorage.setItem("om_show_seen", "1")
   stopTaleTimer()
+  applyBgm() // 选好这次要放的背景音乐（正常进入时 startBgm 会做，直接进放映时要在这里做）
   const audio = $("bgm")
   showHandle = window.Show.play({
     snapshot: snap,
@@ -3262,6 +3296,7 @@ function startShow() {
     muted: sessionStorage.getItem("om_bgm") === "off",
     onExit: () => {
       showHandle = null
+      $("bgm-dock")?.classList.remove("hidden")
       if (audio) {
         const quiet = sessionStorage.getItem("om_bgm") === "off"
         if (quiet) audio.pause()
@@ -3273,6 +3308,53 @@ function startShow() {
       render()
     }
   })
+  return true
+}
+
+// 直接进放映：有本地副本就立刻开场（后台同时读最新的），没有才等云端
+async function openShowFast() {
+  if (!dataLoaded && Cloud.on()) {
+    const cached = readListCache()
+    if (cached) {
+      state.entries = sortedEntries(cached)
+      ensureLoaded().catch(() => {})
+      beginShow()
+      return
+    }
+  }
+  if (!dataLoaded) {
+    try {
+      await ensureLoaded()
+    } catch (error) {
+      try {
+        await ensureLoaded()
+      } catch (again) {
+        showSplash(false)
+        $("gate").classList.remove("hidden")
+        flashNote("云端读取失败，刷新一下再试")
+        return
+      }
+    }
+  }
+  beginShow()
+}
+
+// 放映前的“正在翻开”幕布：直接进放映时，不先闪出主界面，也不去加载主界面的缩略图（省下带宽给放映）
+function showSplash(on) {
+  $("show-splash")?.classList.toggle("hidden", !on)
+}
+
+// 数据已就绪：让主界面留在放映后面（先不渲染），直接开始放映
+function beginShow() {
+  $("gate").classList.add("hidden")
+  $("app").classList.remove("hidden")
+  if (startShow()) {
+    window.requestAnimationFrame(() => showSplash(false))
+    return
+  }
+  showSplash(false)
+  render()
+  startBgm()
 }
 
 // 导出视频用：页面不播放，由 _tools/export-show.js 一帧一帧取画面
@@ -3307,23 +3389,15 @@ async function unlock() {
     return
   }
   rememberGate(code)
-  openTheBook()
   // 只读口令（hzq）翻开后直接放映给她看；自己用编辑口令进来则回到封面，按需点"放映"
   const wantShow = new URLSearchParams(location.search).get("show") === "1" || !canWrite()
-  if (!wantShow) return
-  if (!dataLoaded) {
-    flashNote("正在翻开…")
-    try {
-      await ensureLoaded()
-    } catch (error) {
-      try { await ensureLoaded() } catch (again) {
-        flashNote("云端读取失败，刷新一下再试")
-        return
-      }
-    }
-    render()
+  if (!wantShow) {
+    openTheBook()
+    return
   }
-  startShow()
+  $("gate").classList.add("hidden")
+  showSplash(true)
+  await openShowFast()
 }
 
 function onSheetClick(event) {
@@ -4115,6 +4189,16 @@ function ensureLoaded() {
 async function boot() {
   bindEvents()
   const selftest = shouldSelfTest()
+  // 已经放行、而且这次要直接放映：先盖上幕布，口令页和主界面都不闪
+  const q0 = new URLSearchParams(location.search)
+  const showAtBoot = !selftest && q0.get("export") !== "1" && gateOpen() &&
+    (q0.get("show") === "1" || (!canWrite() && !sessionStorage.getItem("om_show_seen")))
+  if (showAtBoot) {
+    $("gate").classList.add("hidden")
+    showSplash(true)
+    await openShowFast()
+    return
+  }
   try {
     await ensureLoaded()
   } catch (error) {
@@ -4140,13 +4224,14 @@ async function boot() {
     startShowExport()
     return
   }
+  // 口令是在读取期间输入的、已经直接进放映了：别再把主界面渲染出来（会和放映抢网络）
+  if (showHandle || !$("show-splash").classList.contains("hidden")) return
   if (gateOpen()) {
     $("gate").classList.add("hidden")
     $("app").classList.remove("hidden")
     startBgm()
   }
   render()
-  if (gateOpen() && (query.get("show") === "1" || (!canWrite() && !sessionStorage.getItem("om_show_seen")))) startShow()
 }
 
 boot()
