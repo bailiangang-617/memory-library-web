@@ -25,6 +25,7 @@
     dateScenes: 3, // 最多放几个纪念日（见面、在一起固定在故事里对应的位置，其余的放中后段）
     catalogTitles: 64, // "全集"里最多同时飘出多少个故事标题
     skipDates: ["分手", "王荣钢"], // 纪念日里标题含这些字的，不放进放映
+    skipEntryIds: ["e_mtwzoocz_oer6x"], // 不想放进放映的"我们"里的照片集 id（现在是「一把雨伞」）；整条都不会出现，也不计入全集
     skipLetterIds: [], // 不想放进放映的"想你"条目 id
     coverEntryId: "", // 尾声汇成的那张大图，想指定某一组照片就填它的 id；留空则自动挑合照
     seed: 0, // 0 = 每次随机；填一个数字 = 固定这一种组合
@@ -383,7 +384,7 @@
     const keyOf = (im) => (im && (im.key || im.src)) || ""
     const seenPhoto = new Set()
     const entries = (snap.entries || [])
-      .slice()
+      .filter((e) => !cfg.skipEntryIds.includes(e.id))
       .sort((a, b) => a.at - b.at)
       .map((e) => ({
         id: e.id, title: e.title, body: e.body, at: e.at,
