@@ -101,6 +101,43 @@ body.is-showing #petals { display: none !important; }
 .show-date .d-body { gap: calc(var(--u) * 2.4); padding: 0 8%; text-align: center; }
 .show-stats .s-wrap { gap: calc(var(--u) * 4.6); }
 
+/* 全集：数字 + 故事名一个个浮出来 */
+.show-catalog .c-head {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 5%;
+  text-align: center;
+  opacity: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 1.6);
+  text-shadow: 0 0 calc(var(--u) * 2.4) rgba(0, 0, 0, 0.85);
+}
+.show-catalog .c-head p { margin: 0; }
+.show-catalog .c-kick { font-size: calc(var(--u) * 3.8); letter-spacing: 0.28em; color: #e8d3a6; }
+.show-catalog .c-num { display: flex; align-items: baseline; gap: 0.2em; color: #f6edf9; }
+.show-catalog .c-num b { font-size: calc(var(--u) * 24); font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
+.show-catalog .c-num span { font-size: calc(var(--u) * 6); color: #e8d3a6; }
+.show-catalog .c-sub { font-size: calc(var(--u) * 3.3); line-height: 1.9; letter-spacing: 0.16em; color: rgba(246, 237, 249, 0.9); opacity: 0; }
+.show-catalog .c-cloud {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 37%;
+  bottom: 6%;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: calc(var(--u) * 1.5) calc(var(--u) * 3.2);
+  text-align: center;
+  text-shadow: 0 0 calc(var(--u) * 2) rgba(0, 0, 0, 0.9), 0 0 calc(var(--u) * 0.6) rgba(0, 0, 0, 0.8);
+}
+.show-catalog .c-cloud span { font-size: calc(var(--u) * 3.3); letter-spacing: 0.1em; color: rgba(246, 237, 249, 0.92); opacity: 0; white-space: nowrap; }
+.show-catalog .c-cloud span:nth-child(3n) { color: #e8d3a6; }
+
 /* 视频 / 角标 / 四宫格 / 带照片的想你 */
 .show-photo .box .poster { position: absolute; max-width: 100%; max-height: 100%; }
 .show-photo .box .vid {

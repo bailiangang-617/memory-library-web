@@ -13,12 +13,13 @@
 
   // ───────────────────────── 可调参数 ─────────────────────────
   const CFG = {
-    photoScenes: 14, // 第二章里"一组照片"的幕数（每幕可能是单张、多张拼贴或相册）
-    montages: 3, // 第二章里额外插入几幕"四宫格"，让更多照片露面
-    videoScenes: 3, // 第二章里最多放几段视频
-    letterScenes: 6, // 第四章里每次抽几条"想你"（每次随机抽不同的）
+    photoScenes: 16, // 主线里"一组照片"的幕数（每幕可能是单张、多张拼贴或相册）
+    montages: 3, // 主线里额外穿插几幕"四宫格"，让更多照片露面
+    videoScenes: 3, // 主线里最多放几段视频
+    letterScenes: 6, // 每次抽几条"想你"，穿插在后半段（每次随机抽不同的）
     letterChars: 34, // "想你"每条最多摘多少字
-    dateScenes: 3, // 第三章里最多放几个纪念日
+    dateScenes: 3, // 最多放几个纪念日（见面、在一起固定在故事里对应的位置，其余的放中后段）
+    catalogTitles: 64, // "全集"里最多同时飘出多少个故事标题
     skipDates: ["分手", "王荣钢"], // 纪念日里标题含这些字的，不放进放映
     skipLetterIds: [], // 不想放进放映的"想你"条目 id
     coverEntryId: "", // 尾声汇成的那张大图，想指定某一组照片就填它的 id；留空则自动挑合照
@@ -35,14 +36,13 @@
       ["给紫钦。", "有些话，我想用照片说。", "你慢慢看。"]
     ],
     title: { main: "给　紫钦", sub: "一本只写给你的册子" },
-    chapters: {
-      first: { num: "第一章", title: "你递来的第一张照片", sub: "故事好像，就是从这里开始的。" },
-      road: { num: "第二章", title: "我们走过的路", sub: "后来的每一天，都有你在画面里。" },
-      days: { num: "第三章", title: "我记得的日子", sub: "" },
-      words: { num: "第四章", title: "没说出口的话", sub: "" },
-      end: { num: "尾声", title: "每一张，我都认真看过", sub: "" }
-    },
+    // 故事从"第一次见面"讲起，没有章节标题；一件事接着一件事，中间用这些轻轻的衔接词连起来
+    firstKicker: "你递来的第一张照片",
     firstPhotoLine: "原来最小的一件事，也值得记一辈子。",
+    connectors: ["后来", "还有一次", "你还记得吗", "再后来", "那阵子", "有一天", "慢慢地", "那些日子", "再往后"],
+    // 看完一段回忆，接着出现"此刻的我"：
+    letterKickers: ["此刻，我想起了这些", "翻到这里，我又想你了", "写到这儿，忽然很想你", "看着看着，就想你了"],
+    catalog: { kick: "我们的故事，一共有", unit: "个" },
     dateLine: [
       [/见面|初见|认识/, "那一天起，日子开始有了颜色。"],
       [/表白|在一起|恋爱|官宣/, "那一天，我把整颗心都交给了你。"],
@@ -340,7 +340,7 @@
     const first = photoEntries.find((e) => /第一张/.test(e.title || "")) || photoEntries[0]
     if (first) markUsed(first.stills[0])
 
-    // 第二章的主角：按时间分段，每段里随机挑一组（好的更容易被挑中）
+    // 主线：沿着我们的先后顺序，把整段故事分成若干段，每段里随机挑一组（好的更容易被挑中）
     const rest = photoEntries.filter((e) => e !== first)
     const chosen = []
     const K = Math.min(cfg.photoScenes, rest.length)
@@ -369,32 +369,51 @@
       ;(scene.imgs || [scene.img]).forEach(markUsed)
       return scene
     })
-    // 额外的四宫格：让没被挑中的照片也露个脸
-    const montageScenes = []
-    for (let i = 0; i < cfg.montages && stillPool.length >= 8; i++) {
-      const imgs = fresh(4)
-      montageScenes.push({ kind: "grid", imgs, title: "", quote: "", at: 0, dur: 4.8, montage: true })
-    }
-    // 视频：随机挑几段
+    // 视频：随机挑几段，按它在故事里本来的先后位置放
     const videoScenes = shuffle(videoItems).slice(0, cfg.videoScenes).map((it) => ({
       kind: "video", video: it.v, title: titleOf(it.e), quote: pickQuote(it.e.body, 34), at: it.e.at, dur: 7.2
     }))
-    // 把四宫格和视频按大致均匀的间隔插进去
-    const chain = road.slice()
-    const slot = (list) => {
-      list.forEach((sc, i) => {
-        const pos = Math.floor(((i + 0.5) * (chain.length + 1)) / (list.length + 0.0001) + (R() - 0.5) * 1.5)
-        chain.splice(clamp(pos, 1, chain.length), 0, sc)
-      })
+    const story = road.concat(videoScenes).sort((a, b) => a.at - b.at)
+    // 额外的四宫格：让没被挑中的照片也露个脸，均匀穿插
+    const montageScenes = []
+    for (let i = 0; i < cfg.montages && stillPool.length >= 8; i++) {
+      montageScenes.push({ kind: "grid", imgs: fresh(4), title: "", quote: "", at: 0, dur: 4.8, montage: true })
     }
-    slot(montageScenes)
-    slot(videoScenes)
-    // 没有时间信息的（四宫格）借用前一幕的时间，免得季节标签错乱
-    chain.forEach((sc, i) => {
-      if (!sc.at) sc.at = (chain[i - 1] && chain[i - 1].at) || (first && first.at) || now
+    montageScenes.forEach((sc, i) => {
+      const pos = Math.floor(((i + 0.5) * (story.length + 1)) / (montageScenes.length + 0.0001) + (R() - 0.5) * 1.5)
+      story.splice(clamp(pos, 1, story.length), 0, sc)
     })
 
-    // 第四章：随机抽几条"想你"，优先挑能摘出好句子的
+    // 某一幕里"当前这张照片"：用来让相邻的幕共用同一张画面，衔接起来不突兀
+    const stillOf = (sc) => {
+      if (!sc) return null
+      if (sc.img) return sc.img
+      if (sc.imgs && sc.imgs[0]) return sc.imgs[0]
+      if (sc.video && sc.video.thumb) return { src: sc.video.thumb, thumb: sc.video.thumb }
+      if (sc.bgs && sc.bgs[0]) return sc.bgs[0]
+      return null
+    }
+    // 在某一幕"之后"插入新的一幕
+    const insertAfter = (ref, sc) => {
+      const i = story.indexOf(ref)
+      story.splice(i < 0 ? story.length : i + 1, 0, sc)
+    }
+
+    // 纪念日：放回故事里它本来的位置。第一次见面在最开头（下面单独放），在一起放在"表白"之后，其余的（如生日）放在中后段
+    const meetDate = dates.find((d) => /见面|初见|认识/.test(d.title || ""))
+    const togetherDate = dates.find((d) => /表白|在一起|恋爱|官宣/.test(d.title || ""))
+    const otherDates = shuffle(dates.filter((d) => d !== meetDate && d !== togetherDate))
+    if (togetherDate && cfg.dateScenes >= 2) {
+      let ref = story.find((s) => /表白/.test(s.title || ""))
+      if (!ref) ref = story[Math.floor(story.length * 0.3)]
+      insertAfter(ref, dateScene(togetherDate, now, [stillOf(ref) || fresh(1)[0]]))
+    }
+    otherDates.slice(0, Math.max(0, cfg.dateScenes - 2)).forEach((d, i) => {
+      const ref = story[clamp(Math.floor(story.length * (0.58 + 0.12 * i)), 1, story.length - 1)]
+      insertAfter(ref, dateScene(d, now, [stillOf(ref) || fresh(1)[0]]))
+    })
+
+    // "想你"：不再单独成章，而是穿插在后半段——看完一段回忆，接着是"此刻的我"，用同一张照片接上
     const letterPicks = letters.map((t) => {
       const meta = {}
       const line = pickLine(t.body, cfg.letterChars, meta)
@@ -404,11 +423,42 @@
     const weak = shuffle(letterPicks.filter((x) => x.fallback))
     const letterChosen = good.concat(weak).slice(0, Math.min(cfg.letterScenes, letterPicks.length)).sort((a, b) => a.t.at - b.t.at)
     let fbIndex = Math.floor(R() * COPY.letterFallback.length)
+    const baseStory = story.slice()
+    const usedRef = new Set()
+    letterChosen.forEach((x, k) => {
+      let idx = Math.floor(baseStory.length * (0.4 + (0.58 * (k + 0.5)) / letterChosen.length) + (R() - 0.5) * 1.4)
+      idx = clamp(idx, 1, baseStory.length - 1)
+      while (usedRef.has(idx) && idx < baseStory.length - 1) idx++
+      usedRef.add(idx)
+      const ref = baseStory[idx]
+      let line = x.line
+      if (x.fallback) line = COPY.letterFallback[fbIndex++ % COPY.letterFallback.length]
+      const n = Array.from(line).length
+      const img = stillOf(ref) || fresh(1)[0]
+      insertAfter(ref, {
+        kind: "photo", letter: true, img, title: cnMonthDay(new Date(x.t.at)), quote: line, letterId: x.t.id, warn: x.fallback,
+        kicker: pick(COPY.letterKickers), at: ref.at || 0, dir: R() < 0.5 ? 1 : -1, dur: clamp(2.4 + n / 11 + 2.2, 5.6, 8.2), fi: 1.0, fo: 1.0
+      })
+    })
 
-    // 第三章：随机抽几个纪念日
-    const dateChosen = shuffle(dates).slice(0, Math.min(cfg.dateScenes, dates.length)).sort((a, b) => parseDate(a.date) - parseDate(b.date))
+    // 衔接词：在一些相邻的幕之间轻轻点一句"后来""还有一次……"，让它们像一件事接着一件事
+    const connectors = shuffle(COPY.connectors)
+    let ci = 0
+    let prevKick = true // 第一幕前面不加
+    story.forEach((sc) => {
+      if (sc.kicker) {
+        prevKick = true
+        return
+      }
+      if (!prevKick && !sc.montage && R() < 0.5) {
+        sc.kicker = connectors[ci++ % connectors.length]
+        prevKick = true
+        return
+      }
+      prevKick = false
+    })
 
-    // ── 第二步：按顺序排成时间线 ──
+    // ── 按顺序排成一条连续的时间线（没有章节标题卡，只有一件事接着一件事） ──
     const scenes = []
     const chapters = []
     const petalKeys = []
@@ -422,6 +472,7 @@
       scenes.push(scene)
       return scene
     }
+    // 只用来给"上一段/下一段"按键定位和调整花瓣疏密，画面上不会出现
     function chapter(name, level) {
       chapters.push({ name, start: cur })
       petalKeys.push([cur, level])
@@ -429,16 +480,7 @@
     // 铺在照片上的文字
     function over(lines, tail, extra) {
       const cps = (extra && extra.cps) || 7
-      const sc = Object.assign({ kind: "overlay", lines, cps, dur: linesEnd(lines, cps) + tail, bgs: [] }, extra || {})
-      return sc
-    }
-    function head(c, bgs) {
-      const lines = [
-        { text: c.num, size: "sm", gold: true, at: 0.4 },
-        { text: c.title, size: "lg", at: 1.0 }
-      ]
-      if (c.sub) lines.push({ text: c.sub, size: "sm", at: 2.4 })
-      return over(lines, 1.2, { bgs, dur: c.sub ? 5.2 : 4.2 })
+      return Object.assign({ kind: "overlay", lines, cps, dur: linesEnd(lines, cps) + tail, bgs: [] }, extra || {})
     }
 
     // 序幕
@@ -451,73 +493,41 @@
       { text: COPY.title.sub, size: "sm", gold: true, at: 3.8 }
     ], 1.4, { bgs: fresh(1), dur: 6.6 }))
 
-    // 第一章
+    // 故事：先是第一次见面，接着是你递来的第一张照片，然后一路走下来
+    chapter("我们的故事", 0.45)
+    if (meetDate && first) add(dateScene(meetDate, now, [first.stills[0]]), 0.2)
     if (first) {
-      chapter(COPY.chapters.first.title, 0.35)
-      add(head(COPY.chapters.first, [first.stills[0]]), 0.4)
       add({
         kind: "photo", img: first.stills[0], title: titleOf(first), quote: pickQuote(first.body, 36) || COPY.firstPhotoLine,
-        develop: true, dir: 1, dur: 9.5, fi: 1.4, fo: 1.0
-      })
+        kicker: COPY.firstKicker, develop: true, dir: 1, dur: 9.5, fi: 1.4, fo: 1.0
+      }, 0.4)
     }
+    story.forEach((sc, i) => add(sc, i === 0 ? 0.3 : 0.5))
 
-    // 第二章
-    if (chain.length) {
-      chapter(COPY.chapters.road.title, 0.55)
-      add(head(COPY.chapters.road, fresh(2)), 0.2)
-      let lastSeason = ""
-      chain.forEach((sc, i) => {
-        if (!sc.montage && sc.kind !== "video") {
-          const sk = seasonKey(sc.at)
-          if (sk !== lastSeason) {
-            lastSeason = sk
-            sc.kicker = seasonLabel(sc.at)
-          }
-        }
-        add(sc, i === 0 ? 0 : 0.5)
-      })
-    }
-
-    // 第三章
-    if (dateChosen.length) {
-      chapter(COPY.chapters.days.title, 0.4)
-      add(head(COPY.chapters.days, fresh(1)), 0.2)
-      dateChosen.forEach((d) => add(dateScene(d, now, fresh(1)), 0.3))
-    }
-
-    // 第四章：每一条都配一张照片，字不多
-    if (letterChosen.length) {
-      chapter(COPY.chapters.words.title, 0.18)
-      add(head(COPY.chapters.words, fresh(1)), 0.2)
-      letterChosen.forEach((x) => {
-        let line = x.line
-        if (x.fallback) line = COPY.letterFallback[fbIndex++ % COPY.letterFallback.length]
-        const n = Array.from(line).length
-        // 配一张时间上最接近的照片
-        const near = photoEntries.slice().sort((a, b) => Math.abs(a.at - x.t.at) - Math.abs(b.at - x.t.at)).slice(0, 5)
-        const e = near.length ? pick(near) : null
-        const img = e ? pick(e.stills) : fresh(1)[0]
-        add({
-          kind: "photo", letter: true, img, title: cnMonthDay(new Date(x.t.at)), quote: line, letterId: x.t.id, warn: x.fallback,
-          dir: R() < 0.5 ? 1 : -1, dur: clamp(2.4 + n / 11 + 2.2, 5.6, 8.2), fi: 1.0, fo: 1.0
-        }, 0.4)
-      })
-    }
-
-    // 尾声
-    chapter(COPY.chapters.end.title, 0.9)
+    // 全集：所有故事一起出现，数一数我们有多少
+    chapter("全集", 0.9)
     const allStills = stillPool
     const coverImg = pickCover(photoEntries, cfg.coverEntryId) || snap.cover || (photoEntries[photoEntries.length - 1] && photoEntries[photoEntries.length - 1].stills[0]) || allStills[0]
     if (allStills.length) {
-      add({ kind: "mosaic", tiles: mosaicTiles(allStills, R), cover: coverImg, line: COPY.mosaicLine, dur: 12.6, fi: 1.2, fo: 1.2 })
+      const seenTitle = new Set()
+      let titles = entries
+        .map((e) => titleOf(e))
+        .filter((t) => t && !/测试|分手/.test(t) && !seenTitle.has(t) && seenTitle.add(t))
+      if (titles.length > cfg.catalogTitles) {
+        const keep = new Set(shuffle(titles.map((_, i) => i)).slice(0, cfg.catalogTitles))
+        titles = titles.filter((_, i) => keep.has(i))
+      }
+      const met = meetDate ? Math.max(0, Math.floor((dayStart(now) - parseDate(meetDate.date)) / 86400000)) : 0
+      const bits = [`${allStills.length} 张照片`]
+      if (videoItems.length) bits.push(`${videoItems.length} 段视频`)
+      if (letters.length) bits.push(`${letters.length} 句想你的话`)
+      const sub = [bits.join("  ·  ")]
+      if (met) sub.push(`从第一次见你，已经 ${met} 天`)
+      add({
+        kind: "catalog", tiles: mosaicTiles(allStills, R), cover: coverImg, titles, count: entries.length, sub, line: COPY.mosaicLine,
+        dur: 20.5 + titles.length * 0.15, fi: 1.4, fo: 1.2
+      }, 0.3)
     }
-    const stats = []
-    if (photoEntries.length) stats.push({ to: allStills.length, label: "张照片" })
-    if (videoItems.length) stats.push({ to: videoItems.length, label: "段视频" })
-    if (letters.length) stats.push({ to: letters.length, label: "段想你的话" })
-    const met = dates.find((d) => /见面|初见|认识/.test(d.title || ""))
-    if (met) stats.push({ to: Math.max(0, Math.floor((dayStart(now) - parseDate(met.date)) / 86400000)), label: "天，从第一次见你" })
-    if (stats.length) add({ kind: "stats", rows: stats, bgs: fresh(2), dur: 3.2 + stats.length * 1.1, fi: 1.0, fo: 1.0 })
     const closing = pick(COPY.closings)
     add(over(seqLines(closing, { cps: 7, gap: 0.8, sizes: closing.map((_, i) => (i === closing.length - 1 ? "lgm" : "md")) }), 2.0, { bgs: fresh(4), fi: 1.4, fo: 1.2 }), 0.3)
     const d = new Date(now)
@@ -537,7 +547,7 @@
     })
     return {
       seed, scenes, chapters, duration, petalKeys,
-      counts: { photos: allStills.length, videos: videoItems.length, letters: letters.length }
+      counts: { stories: entries.length, photos: allStills.length, videos: videoItems.length, letters: letters.length }
     }
   }
 
@@ -608,7 +618,7 @@
     if (scene.img) out.push(scene.img)
     if (scene.imgs) scene.imgs.forEach((i) => out.push(i))
     if (scene.bgs) scene.bgs.forEach((i) => out.push(i))
-    if (scene.kind === "mosaic" && scene.cover) out.push(scene.cover)
+    if ((scene.kind === "mosaic" || scene.kind === "catalog") && scene.cover) out.push(scene.cover)
     return out
   }
 
@@ -1021,6 +1031,83 @@
     }
   }
 
+  // 全集：所有照片铺满屏幕，数一数一共有多少个故事，所有故事的名字一个个浮出来，最后汇成一张合照
+  function mkCatalog(sc) {
+    const el = div("show-scene show-mosaic show-catalog")
+    const grid = div("tiles")
+    const tiles = sc.tiles.map((t) => {
+      const cell = div("tile")
+      cell.appendChild(mkImg("", t.img, "thumb", false))
+      grid.appendChild(cell)
+      return { cell, t }
+    })
+    const head = div("c-head")
+    head.innerHTML = `
+      <p class="c-kick">${esc(COPY.catalog.kick)}</p>
+      <p class="c-num"><b>0</b><span>${esc(COPY.catalog.unit)}</span></p>
+      <i class="show-flourish"></i>
+      <p class="c-sub">${sc.sub.map(esc).join("<br>")}</p>`
+    const cloud = div("c-cloud")
+    const names = sc.titles.map((t) => {
+      const s = document.createElement("span")
+      s.textContent = t
+      cloud.appendChild(s)
+      return s
+    })
+    const cover = div("m-cover")
+    const cim = mkImg("", sc.cover, "full", true)
+    cover.appendChild(cim)
+    const line = div("m-line")
+    line.textContent = sc.line
+    el.append(grid, head, cloud, cover, line)
+    const kick = head.querySelector(".c-kick")
+    const num = head.querySelector(".c-num")
+    const numB = head.querySelector("b")
+    const fl = head.querySelector(".show-flourish")
+    const subEl = head.querySelector(".c-sub")
+    const step = 0.15
+    const T0 = 6.4 // 故事名字开始浮出来的时刻
+    const OUT = T0 + names.length * step + 5.5 // 名字和数字淡出、转入合照的时刻
+    return {
+      el,
+      imgs: [cim],
+      vids: [],
+      update(lt) {
+        tiles.forEach((o) => {
+          const e = easeOut(clamp((lt - 0.4 - o.t.delay * 0.7) / 0.7))
+          o.cell.style.opacity = e
+          o.cell.style.transform = `scale(${(0.7 + 0.3 * e).toFixed(3)})`
+        })
+        const dim = easeInOut(clamp((lt - 3.2) / 2.2))
+        const out = easeInOut(clamp((lt - OUT) / 2.4))
+        grid.style.transform = `scale(${(1 - 0.16 * out).toFixed(3)})`
+        grid.style.filter = `brightness(${(1 - 0.7 * dim + 0.2 * out).toFixed(3)}) saturate(${(1 - 0.3 * dim).toFixed(3)})`
+        const hv = easeOut(clamp((lt - 4.4) / 1.0)) * (1 - out)
+        head.style.opacity = hv
+        kick.style.opacity = 1
+        const v = Math.round(sc.count * easeOut(clamp((lt - 4.8) / 2.8)))
+        if (numB._v !== v) {
+          numB._v = v
+          numB.textContent = v
+        }
+        const f = easeOut(clamp((lt - 7.2) / 1.0))
+        fl.style.opacity = f
+        fl.style.transform = `scaleX(${f})`
+        subEl.style.opacity = easeOut(clamp((lt - 8.2) / 1.2))
+        cloud.style.opacity = 1 - out
+        names.forEach((s, i) => {
+          const e = easeOut(clamp((lt - T0 - i * step) / 0.55))
+          s.style.opacity = e
+          s.style.transform = `translateY(${((1 - e) * 40).toFixed(1)}%) scale(${(0.9 + 0.1 * e).toFixed(3)})`
+        })
+        const c = easeInOut(clamp((lt - OUT - 0.6) / 3.0))
+        cover.style.opacity = c
+        cover.style.transform = `scale(${(0.78 + 0.22 * c).toFixed(3)})`
+        line.style.opacity = easeOut(clamp((lt - OUT - 3.8) / 1.4))
+      }
+    }
+  }
+
   function mkStats(sc) {
     const el = div("show-scene show-stats")
     const back = mkBackdrop(sc.bgs || [], sc.dur)
@@ -1063,6 +1150,7 @@
     grid: mkGrid,
     date: mkDate,
     mosaic: mkMosaic,
+    catalog: mkCatalog,
     stats: mkStats
   }
 
@@ -1392,7 +1480,7 @@
       const name = chapterAt(t)
       if (name !== lastChap) {
         lastChap = name
-        chapEl.textContent = name === "序" ? "" : name
+        chapEl.textContent = "" // 不再在画面上显示章节名，章节只用来定位"上一段/下一段"
       }
       if (t >= T && !ended) {
         ended = true
