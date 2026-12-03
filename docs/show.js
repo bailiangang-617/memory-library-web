@@ -1,4 +1,4 @@
-﻿// 放映：把整个网站放映成一部短片。
+// 放映：把整个网站放映成一部短片。
 //
 // 设计要点
 // 1) 每次放映都用一个"随机种子"从全部内容里抽一批出来、随机组合，所以每次看到的都不一样；
@@ -20,7 +20,7 @@
     letterScenes: 3, // 每次抽几条"想你"的一句话，穿插在后半段（每次随机抽不同的）
     letterPapers: 3, // 另外抽几封"信笺"：把我写的一整段话，在信纸上一个字一个字写出来
     paperChars: 110, // 每封信笺最多多少字
-    skyLines: 22, // "字句星河"里最多升起多少句
+    skyLines: 44, // "字句星河"里最多升起多少句
     letterChars: 34, // "想你"每条最多摘多少字
     dateScenes: 3, // 最多放几个纪念日（见面、在一起固定在故事里对应的位置，其余的放中后段）
     catalogTitles: 64, // "全集"里最多同时飘出多少个故事标题
@@ -257,6 +257,8 @@
 
   // 一封信的标题能不能放进放映：不太长，不讲工作、不带怨气、不太沉重
   const TITLE_BLOCK = /嘲讽|表扬|开完会|开会|新同事|哲学/
+  // 星河里不放的句子：自我怀疑、难受、埋怨的，星河只留温柔想念
+  const SKY_SKIP = /自尊|不心疼|内耗|学一学|怎么爱人|幸福关系|幸福感|难受|可怜|睡不着|没胃口|分开|努力的爱|不遗余力|能让你幸福|感知力|太差|想你走/
   function titleFits(title) {
     const s = String(title || "").trim()
     if (!s || Array.from(s).length > 13) return false
@@ -581,12 +583,19 @@
       }
     })
 
-    // 字句星河：每一段想你里挑一句最好的，按写的先后升起来
+    // 字句星河：每一封想你里挑最好的几句（最多 4 句，一句比一句次一点），按写的先后升起来
     let skyLines = []
     letters.forEach((t) => {
-      const meta = {}
-      const line = pickLine(t.body, 16, meta)
-      if (!meta.blocked && meta.score >= 2 && !/[她他]/.test(line) && !wovenLines.has(line) && !skyLines.includes(line)) skyLines.push(line)
+      let rest = t.body
+      for (let k = 0; k < 4; k++) {
+        const meta = {}
+        const line = pickLine(rest, 16, meta)
+        if (meta.blocked || meta.score < (k === 0 ? 2 : 2.2)) break
+        if (!/[她他]/.test(line) && !SKY_SKIP.test(line) && !wovenLines.has(line) && !skyLines.includes(line)) skyLines.push(line)
+        const cut = String(rest).indexOf(line.replace(/[。！？!?]$/, ""))
+        if (cut < 0) break
+        rest = String(rest).slice(0, cut) + "。" + String(rest).slice(cut + line.length)
+      }
     })
     if (skyLines.length > cfg.skyLines) {
       const keep = new Set(shuffle(skyLines.map((_, i) => i)).slice(0, cfg.skyLines))
@@ -670,7 +679,7 @@
     }
     if (skyLines.length >= 5) {
       const n = skyLines.length
-      const gap = clamp(11 / n, 0.6, 1.0)
+      const gap = clamp(17 / n, 0.45, 1.0)
       add({
         kind: "sky", lines: skyLines, gap, total: totalChars, count: letters.length, bgs: fresh(2),
         kick: pick(COPY.sky.kick), unit: COPY.sky.unit, sub: pick(COPY.sky.sub), life: 8.6,
@@ -1381,7 +1390,7 @@
       d.style.left = `${c.x.toFixed(2)}%`
       d.style.top = `${c.y.toFixed(2)}%`
       d.style.height = `calc(var(--u) * ${sc.cardH.toFixed(2)})`
-      d.innerHTML = `<b class="w-title">${esc(c.title)}</b><i class="w-date">${esc(c.date)}</i><span class="w-text">${esc(c.text)}</span>`
+      d.innerHTML = `<b class="w-title">${esc(c.title)}</b><span class="w-text">${esc(c.text)}</span>`
       holder.appendChild(d)
       return { d, c, t0: T0 + i * sc.step }
     })
