@@ -3230,6 +3230,7 @@ function showSnapshot() {
     })),
     toyous: toyousEntries().map((entry) => ({
       id: entry.id,
+      title: entry.title && entry.title !== kindLabel(entry.type) ? entry.title : "",
       body: entry.body || "",
       at: entry.createdAt || entry.happenedAt || 0,
       images: toImgs(entry)

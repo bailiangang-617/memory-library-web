@@ -1,0 +1,40 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <title>SELFTEST_OK entries=1</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body><pre id="selftest-result">SELFTEST_OK entries=1</pre>
+  <div id="gate" class="gate hidden"></div>
+  <div id="app" class="app">
+    <header class="top">
+      <div>
+        <h1 id="page-title">鏁呬簨</h1>
+        <p id="page-sub" class="sub">宸茶涓?1 涓偣婊?/p>
+      </div>
+    </header>
+    <main id="main">
+    <div class="chips">
+      <button class="chip on" data-filter="all" type="button">鍏ㄩ儴</button>
+      <button class="chip " data-filter="chat" type="button">鑱婂ぉ</button><button class="chip " data-filter="photo" type="button">鐓х墖</button><button class="chip " data-filter="video" type="button">瑙嗛</button><button class="chip " data-filter="letter" type="button">鐢靛瓙淇?/button><button class="chip " data-filter="note" type="button">涓€鍙ヨ瘽</button>
+    </div>
+    <button class="card story-card" data-open="e_mtv8smnz_43ldi" type="button">
+    <div class="kind">涓€鍙ヨ瘽</div>
+    <h3>鑷祴绾康鏃?/h3>
+    <div class="when">2026-09-10</div>
+    <div class="excerpt">鎴戜滑鐨勭偣婊磋嚜娴嬮€氳繃</div>
+    
+    
+  </button>
+  </main>
+    <nav class="tabbar">
+      <button data-tab="story" class="tab on" type="button">鏁呬簨</button>
+      <button data-tab="add" class="tab" type="button">璁颁笅</button>
+      <button data-tab="mine" class="tab" type="button">鎴戜滑</button>
+    </nav>
+  </div>
+  <script>window.FORCE_SELFTEST = true</script>
+  <script src="./app.js"></script>
+
+
+</body></html>
