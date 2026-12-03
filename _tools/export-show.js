@@ -215,6 +215,7 @@ async function main() {
   console.log(`组合编号：${SEED}（之后加 --seed ${SEED} 可以重新得到同一部）`)
   if (opt("web", false)) {
     // 调试用：按网页上真实的方式播放（不是导出），隔几秒执行 --eval 的表达式并打印
+    if (opt("throttle", false)) await send("Emulation.setCPUThrottlingRate", { rate: Number(opt("throttle", 4)) }) // 调试用：模拟较慢的手机
     await send("Page.navigate", { url: `${base}/?show=1&seed=${SEED}` })
     for (let i = 0; i < Number(opt("rounds", 4)); i++) {
       await sleep(Number(opt("every", 4000)))

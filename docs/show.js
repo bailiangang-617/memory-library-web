@@ -16,7 +16,7 @@
     photoScenes: 12, // 主线里"一组照片"的幕数（每幕可能是单张、多张拼贴或相册）
     montages: 3, // 主线里额外穿插几幕"四宫格"，让更多照片露面
     videoScenes: 3, // 主线里最多放几段视频
-    wallCards: 30, // "信的全集"里最多同时摆出多少封信
+    wallCards: 24, // "信的全集"里最多同时摆出多少封信
     letterScenes: 3, // 每次抽几条"想你"的一句话，穿插在后半段（每次随机抽不同的）
     letterPapers: 3, // 另外抽几封"信笺"：把我写的一整段话，在信纸上一个字一个字写出来
     paperChars: 110, // 每封信笺最多多少字
@@ -90,6 +90,8 @@
     wall: {
       kick: ["我一共写了", "写给你的信，一共有"],
       unit: "封",
+      // 某封信的标题不适合放（讲工作、带怨气……）时，换成这些
+      titleFallback: ["想你的这一天", "没寄出的话", "今天的心事", "夜里写的字", "写给你的话", "藏在心里的话"],
       sub: ["每一封，都是写给你的。", "每一封，我都写得很认真。", "纸短情长，怎么写也写不完。"]
     },
     // 字句星河：我写的那么多句想你，像星星一样一句一句升起来
@@ -251,6 +253,16 @@
     if (!text) return ""
     const first = (sentences(text).map((s) => s.trim()).filter(Boolean)[0]) || text
     return clip(first, max)
+  }
+
+  // 一封信的标题能不能放进放映：不太长，不讲工作、不带怨气、不太沉重
+  const TITLE_BLOCK = /嘲讽|表扬|开完会|开会|新同事|哲学/
+  function titleFits(title) {
+    const s = String(title || "").trim()
+    if (!s || Array.from(s).length > 13) return false
+    if (BLOCK.test(s) || TITLE_BLOCK.test(s) || /[她他]/.test(s)) return false
+    if (WORK_KEYS.some((k) => s.includes(k)) || SOUR_KEYS.some((k) => s.includes(k))) return false
+    return true
   }
 
   // 信笺用：从一段话里挑一段"连着读也好看"的完整句子（2~4 句），像一封信的一小段。
@@ -552,14 +564,19 @@
       ? Array.from({ length: cfg.wallCards }, (_, i) => letters[Math.floor((i * letters.length) / cfg.wallCards)])
       : letters.slice()
     const wallRows = Math.max(1, Math.ceil(wallList.length / 3))
+    // 每封信都有标题和一两句话：标题用你起的名字（不合适的换成温和的备用标题），句子挑最像对她说的一小段
+    let wallTitleIdx = Math.floor(R() * COPY.wall.titleFallback.length)
+    let wallLineIdx = Math.floor(R() * COPY.letterFallback.length)
     const wallCards = wallList.map((t, i) => {
       const meta = {}
-      let text = pickLine(t.body, 12, meta)
-      if (meta.blocked || meta.score < 1.5 || /[她他]/.test(text)) text = ""
+      let text = pickLine(t.body, 22, meta)
+      if (meta.blocked || meta.score < 1 || /[她他]/.test(text) || BLOCK.test(text)) text = COPY.letterFallback[wallLineIdx++ % COPY.letterFallback.length]
+      const raw = String(t.title || "").trim()
+      const title = titleFits(raw) ? raw : COPY.wall.titleFallback[wallTitleIdx++ % COPY.wall.titleFallback.length]
       return {
-        date: cnMonthDay(new Date(t.at)), text,
+        date: cnMonthDay(new Date(t.at)), title, text,
         x: 18 + (i % 3) * 32 + (R() - 0.5) * 2.4,
-        y: 32 + ((Math.floor(i / 3) + 0.5) * 64) / wallRows + (R() - 0.5) * 1.2,
+        y: 25.5 + ((Math.floor(i / 3) + 0.5) * 73) / wallRows,
         r: (R() - 0.5) * 7
       }
     })
@@ -646,7 +663,7 @@
     if (wallCards.length >= 6) {
       const step = clamp(6.5 / wallCards.length, 0.16, 0.3)
       add({
-        kind: "wall", cards: wallCards, rows: wallRows, cardH: clamp(((64 * 1.77) / wallRows) * 1.2, 9, 20), count: letters.length, step,
+        kind: "wall", cards: wallCards, rows: wallRows, cardH: clamp((73 * 1.77) / wallRows - 0.7, 9, 20), count: letters.length, step,
         kick: pick(COPY.wall.kick), unit: COPY.wall.unit, sub: pick(COPY.wall.sub), bgs: fresh(2),
         dur: 2.6 + wallCards.length * step + 6, fi: 1.3, fo: 1.2
       }, 0.3)
@@ -1364,7 +1381,7 @@
       d.style.left = `${c.x.toFixed(2)}%`
       d.style.top = `${c.y.toFixed(2)}%`
       d.style.height = `calc(var(--u) * ${sc.cardH.toFixed(2)})`
-      d.innerHTML = `<i class="w-date">${esc(c.date)}</i><span class="w-text">${esc(c.text)}</span>`
+      d.innerHTML = `<b class="w-title">${esc(c.title)}</b><i class="w-date">${esc(c.date)}</i><span class="w-text">${esc(c.text)}</span>`
       holder.appendChild(d)
       return { d, c, t0: T0 + i * sc.step }
     })
