@@ -180,6 +180,53 @@ body.is-showing #petals { display: none !important; }
   opacity: 0;
 }
 
+/* 信的全集 */
+.show-wall .veil { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 55%, rgba(10, 5, 16, 0.5) 0%, rgba(10, 5, 16, 0.74) 100%); }
+.show-wall .c-head {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4.5%;
+  text-align: center;
+  opacity: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 1.4);
+  text-shadow: 0 0 calc(var(--u) * 2.4) rgba(0, 0, 0, 0.85);
+}
+.show-wall .c-head p { margin: 0; }
+.show-wall .c-kick { font-size: calc(var(--u) * 3.8); letter-spacing: 0.28em; color: #e8d3a6; }
+.show-wall .c-num { display: flex; align-items: baseline; gap: 0.2em; color: #f6edf9; }
+.show-wall .c-num b { font-size: calc(var(--u) * 20); font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
+.show-wall .c-num span { font-size: calc(var(--u) * 5.4); color: #e8d3a6; }
+.show-wall .c-sub { font-size: calc(var(--u) * 3.4); letter-spacing: 0.2em; color: rgba(246, 237, 249, 0.92); opacity: 0; }
+.show-wall .w-cards { position: absolute; inset: 0; }
+.show-wall .w-card {
+  position: absolute;
+  width: 29%;
+  padding: calc(var(--u) * 1.7) calc(var(--u) * 2) 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: linear-gradient(158deg, #fcf6ec 0%, #f1e6d3 100%);
+  border-radius: calc(var(--u) * 0.6);
+  box-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 3) rgba(0, 0, 0, 0.5);
+  color: #4a3550;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.show-wall .w-card::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--u) * 2);
+  right: calc(var(--u) * 2);
+  bottom: calc(var(--u) * 1.4);
+  height: calc(var(--u) * 4.6);
+  background: repeating-linear-gradient(180deg, rgba(150, 110, 90, 0.3) 0 1px, transparent 1px calc(var(--u) * 2.3));
+}
+.show-wall .w-date { display: block; font-style: normal; font-size: calc(var(--u) * 2.3); letter-spacing: 0.14em; color: #a88650; }
+.show-wall .w-text { display: block; margin-top: calc(var(--u) * 0.8); font-size: calc(var(--u) * 2.7); line-height: 1.5; letter-spacing: 0.04em; }
+
 /* 字句星河 */
 .show-sky .c-head {
   position: absolute;

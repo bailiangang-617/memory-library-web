@@ -249,6 +249,7 @@ async function main() {
         : s.kind === "pol" || s.kind === "grid" ? (s.kicker ? "〔" + s.kicker + "〕" : "") + "[" + s.imgs.length + "张] " + (s.title || "(无标题)") + " ｜ " + (s.quote || "")
         : s.kind === "date" ? s.kicker + " " + s.title + " " + s.headWord + " " + s.to + s.label + " ｜ " + s.sub
         : s.kind === "paper" ? "信笺 " + s.date + " ｜ " + s.hello + " " + s.sents.join(" ") + " —— " + s.sign
+        : s.kind === "wall" ? "信的全集：" + s.count + "封，摆出" + s.cards.length + "封 ｜ " + s.cards.map((c) => c.date + (c.text ? " " + c.text : "")).join(" / ")
         : s.kind === "sky" ? "星河：" + s.total + "个字，" + s.lines.length + "句 ｜ " + s.lines.join(" / ")
         : s.kind === "catalog" ? "全集：" + s.count + "个故事，飘出" + s.titles.length + "个名字 ｜ " + s.sub.join(" / ")
         : s.kind === "stats" ? s.rows.map((r) => r.to + r.label).join(" / ")
