@@ -1,4 +1,4 @@
-﻿// 放映：把整个网站放映成一部短片。
+// 放映：把整个网站放映成一部短片。
 //
 // 设计要点
 // 1) 每次放映都用一个"随机种子"从全部内容里抽一批出来、随机组合，所以每次看到的都不一样；
@@ -13,10 +13,13 @@
 
   // ───────────────────────── 可调参数 ─────────────────────────
   const CFG = {
-    photoScenes: 16, // 主线里"一组照片"的幕数（每幕可能是单张、多张拼贴或相册）
+    photoScenes: 14, // 主线里"一组照片"的幕数（每幕可能是单张、多张拼贴或相册）
     montages: 3, // 主线里额外穿插几幕"四宫格"，让更多照片露面
     videoScenes: 3, // 主线里最多放几段视频
-    letterScenes: 6, // 每次抽几条"想你"，穿插在后半段（每次随机抽不同的）
+    letterScenes: 4, // 每次抽几条"想你"的一句话，穿插在后半段（每次随机抽不同的）
+    letterPapers: 2, // 另外抽几封"信笺"：把我写的一整段话，在信纸上一个字一个字写出来
+    paperChars: 110, // 每封信笺最多多少字
+    skyLines: 22, // "字句星河"里最多升起多少句
     letterChars: 34, // "想你"每条最多摘多少字
     dateScenes: 3, // 最多放几个纪念日（见面、在一起固定在故事里对应的位置，其余的放中后段）
     catalogTitles: 64, // "全集"里最多同时飘出多少个故事标题
@@ -30,34 +33,64 @@
   // ───────────────────────── 文案 ─────────────────────────
   const COPY = {
     // 开场白，每次随机用其中一种
+    // 下面凡是写成数组的，每次放映都会随机挑其中一种；想加一套，往数组里补一条就行。
     openings: [
       ["紫钦，", "这里没有什么大道理。", "我只是把我们走过的路，", "认认真真地收了起来。"],
       ["紫钦，", "你看，", "我们已经走过这么多地方了。", "我都替你好好收着。"],
-      ["给紫钦。", "有些话，我想用照片说。", "你慢慢看。"]
+      ["给紫钦。", "有些话，我想用照片说。", "你慢慢看。"],
+      ["紫钦，", "我把我们的日子，", "一张一张翻出来了。", "不急，你慢慢看。"],
+      ["想给你看一样东西。", "不是什么大事，", "只是我们走过的这一年。"],
+      ["紫钦，", "如果有一天你想起我们，", "希望你会想起这些。"]
     ],
-    title: { main: "给　紫钦", sub: "一本只写给你的册子" },
+    title: {
+      main: ["给　紫钦"],
+      sub: ["一本只写给你的册子", "我们这一年的小小纪念册", "把日子，一页一页收好", "只给你一个人看"]
+    },
     // 故事从"第一次见面"讲起，没有章节标题；一件事接着一件事，中间用这些轻轻的衔接词连起来
-    firstKicker: "你递来的第一张照片",
-    firstPhotoLine: "原来最小的一件事，也值得记一辈子。",
-    connectors: ["后来", "还有一次", "你还记得吗", "再后来", "那阵子", "有一天", "慢慢地", "那些日子", "再往后"],
+    firstKicker: ["你递来的第一张照片", "故事，从这一张开始"],
+    firstPhotoLine: ["原来最小的一件事，也值得记一辈子。", "那时候，我还不知道这是个开始。"],
+    connectors: ["后来", "还有一次", "你还记得吗", "再后来", "那阵子", "有一天", "慢慢地", "那些日子", "再往后", "说起来", "对了", "那天"],
     // 看完一段回忆，接着出现"此刻的我"：
-    letterKickers: ["此刻，我想起了这些", "翻到这里，我又想你了", "写到这儿，忽然很想你", "看着看着，就想你了"],
-    catalog: { kick: "我们的故事，一共有", unit: "个" },
+    letterKickers: ["此刻，我想起了这些", "翻到这里，我又想你了", "写到这儿，忽然很想你", "看着看着，就想你了", "夜深了，我又想起你", "这一页，我看了很久"],
+    catalog: {
+      kick: ["我们的故事，一共有", "数了数，我们留下的故事有", "翻了一遍才发现，我们的故事有"],
+      unit: "个"
+    },
     dateLine: [
-      [/见面|初见|认识/, "那一天起，日子开始有了颜色。"],
-      [/表白|在一起|恋爱|官宣/, "那一天，我把整颗心都交给了你。"],
-      [/生日/, "愿你那天一切都好，蛋糕是紫色的。"],
-      [/./, "我记得。"]
+      [/见面|初见|认识/, ["那一天起，日子开始有了颜色。", "原来遇见你，是这样一个普通的日子。", "后来我常常想，那天的风都是甜的。"]],
+      [/表白|在一起|恋爱|官宣/, ["那一天，我把整颗心都交给了你。", "那天说出口的话，我一个字都没有忘。", "那一天，是我最勇敢的一天。"]],
+      [/生日/, ["愿你那天一切都好，蛋糕是紫色的。", "愿你每一年的今天，都被人好好宠着。", "生日快乐，愿你永远被偏爱。"]],
+      [/./, ["我记得。", "这一天，我记得很清楚。"]]
     ],
-    letterFallback: ["这一天，我还是很想你。", "这一夜，也是想你的一夜。", "有些话说不出口，就写在这里。", "今天的我，也在想你。", "想你这件事，我一直没学会放下。"],
-    mosaicLine: "每一张，我都认真看过。",
+    letterFallback: [
+      "这一天，我还是很想你。", "这一夜，也是想你的一夜。", "有些话说不出口，就写在这里。", "今天的我，也在想你。",
+      "想你这件事，我一直没学会放下。", "我把想你的话，一句一句存了下来。", "有些心意，不说你也许不知道。"
+    ],
+    mosaicLine: ["每一张，我都认真看过。", "每一张，我都舍不得删。", "这些，都是我们的日子。"],
     // 收尾的话，每次随机用其中一种
     closings: [
       ["我知道，有些路走着走着，就散了。", "可这些日子是真的，", "你笑起来的样子，也是真的。", "遇见你，是我这一年里，最好的事。"],
       ["谢谢你，把这些日子借给我。", "不管以后怎样，", "我都会记得你笑起来的样子。", "遇见你，是我这一年里，最好的事。"],
-      ["不用回答我什么。", "我只是想让你知道，", "这些日子，我一天也没有忘。"]
+      ["不用回答我什么。", "我只是想让你知道，", "这些日子，我一天也没有忘。"],
+      ["写了这么多，翻了这么多，", "说到底，只有一句：", "谢谢你，来过我的生活。"],
+      ["这一年，有笑，有泪，", "也有很多很多的你。", "我都好好收着了。"]
     ],
-    ending: { main: "愿你被这个世界温柔以待。", sign: "荣钢" }
+    ending: {
+      main: ["愿你被这个世界温柔以待。", "愿你一路平安，万事顺遂。", "愿你每天，都有值得开心的事。"],
+      sign: ["荣钢", "想你的荣钢"]
+    },
+    // 信笺：把我写的一段话，像一封信那样慢慢写出来
+    paper: {
+      hello: ["紫钦：", "亲爱的紫钦：", "写给紫钦："],
+      sign: ["荣钢", "想你的荣钢"],
+      seal: "钦"
+    },
+    // 字句星河：我写的那么多句想你，像星星一样一句一句升起来
+    sky: {
+      kick: ["这些日子，我写下了", "想你的时候，我一共写了"],
+      unit: "个字",
+      sub: ["每一个字，都是想你。", "每一个字，都是没来得及说的话。", "字很多，心意只有一个。"]
+    }
   }
 
   // ───────────────────────── 小工具 ─────────────────────────
@@ -165,7 +198,7 @@
 
   const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu
   // 带这些词的片段一律不放：太沉重、讲工作、或带英文缩写（别人看不懂）
-  const BLOCK = /挽留|离开我|回到我|跳河|一了百了|自杀|解脱|崩溃|领导|同事|工位|导师|项目|公司|加班|绩效|老板|团队|党建|工作|出差|客户|诉求|克服|干好|活干|[a-zA-Z]{2,}|[“”"「」]/
+  const BLOCK = /不再是|挽留|离开我|回到我|跳河|一了百了|自杀|解脱|崩溃|领导|同事|工位|导师|项目|公司|加班|绩效|老板|团队|党建|工作|出差|客户|诉求|克服|干好|活干|[a-zA-Z]{2,}|[“”"「」]/
 
   // 从一段话里挑出最像"心里话"的一小段：
   // 原文常常是一整段逗号连着的长句，所以按分句滑动取 1~3 个分句，挑得分最高的窗口。
@@ -211,6 +244,48 @@
     if (!text) return ""
     const first = (sentences(text).map((s) => s.trim()).filter(Boolean)[0]) || text
     return clip(first, max)
+  }
+
+  // 信笺用：从一段话里挑一段"连着读也好看"的完整句子（2~4 句），像一封信的一小段。
+  // 返回句子数组；挑不到合适的（太重、讲工作、不像对她说的）返回 null。
+  function pickPassage(body, max) {
+    const text = cleanText(body).replace(EMOJI, "")
+    const sents = sentences(text).map((s) => s.trim()).filter(Boolean)
+    const ok = sents.map((s) => !BLOCK.test(s) && !/[她他]/.test(s) && Array.from(s).length >= 6)
+    let best = null
+    let bestScore = 0
+    for (let i = 0; i < sents.length; i++) {
+      if (!ok[i]) continue
+      let len = 0
+      let sum = 0
+      const out = []
+      for (let j = i; j < Math.min(sents.length, i + 4); j++) {
+        if (!ok[j]) break
+        const n = Array.from(sents[j]).length
+        if (len + n > max) break
+        len += n
+        sum += lineScore(trimEnd(sents[j]))
+        out.push(sents[j])
+        if (len >= 28) {
+          const mean = sum / out.length
+          const score = mean + Math.min(out.length, 3) * 0.6
+          if (mean >= 1.5 && score > bestScore) {
+            bestScore = score
+            best = out.slice()
+          }
+        }
+      }
+    }
+    return best
+  }
+
+  // 一共写了多少个字（不算空白和表情）
+  function countChars(text) {
+    return Array.from(cleanText(text).replace(EMOJI, "").replace(/\s+/g, "")).length
+  }
+
+  function withCommas(n) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",")
   }
 
   const CN_UNIT = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
@@ -283,13 +358,23 @@
     }
     const now = snap.now || Date.now()
 
+    // 同一张照片（地址相同，或文件名和大小相同）只算一张，免得放映时反复出现
+    const keyOf = (im) => (im && (im.key || im.src)) || ""
+    const seenPhoto = new Set()
     const entries = (snap.entries || [])
+      .slice()
+      .sort((a, b) => a.at - b.at)
       .map((e) => ({
         id: e.id, title: e.title, body: e.body, at: e.at,
-        stills: (e.images || []).filter((i) => i && !i.video),
+        stills: (e.images || []).filter((i) => {
+          if (!i || i.video || !i.src) return false
+          const k = keyOf(i)
+          if (seenPhoto.has(k)) return false
+          seenPhoto.add(k)
+          return true
+        }),
         vids: (e.images || []).filter((i) => i && i.video)
       }))
-      .sort((a, b) => a.at - b.at)
     const photoEntries = entries.filter((e) => e.stills.length)
     const stillPool = []
     photoEntries.forEach((e) => e.stills.forEach((im) => stillPool.push(im)))
@@ -311,11 +396,12 @@
 
     // ── 第一步：决定这一次放哪些内容 ──
     const used = new Set()
-    const markUsed = (im) => im && used.add(im.src)
-    // 取 n 张还没用过的照片（做背景用），用完了就允许重复
+    const markUsed = (im) => im && used.add(keyOf(im))
+    const isFree = (im) => !used.has(keyOf(im))
+    // 取 n 张还没用过的照片（做背景、配图用）。整场放映里每张照片只出现一次；
+    // 只有照片总数真的不够用时，才会重复。
     function fresh(n) {
-      const pool = shuffle(stillPool.filter((im) => !used.has(im.src)))
-      const out = pool.slice(0, n)
+      const out = shuffle(stillPool.filter(isFree)).slice(0, n)
       if (out.length < n) {
         const rest = shuffle(stillPool).filter((im) => !out.includes(im))
         while (out.length < n && rest.length) out.push(rest.shift())
@@ -339,6 +425,10 @@
 
     const first = photoEntries.find((e) => /第一张/.test(e.title || "")) || photoEntries[0]
     if (first) markUsed(first.stills[0])
+    // 尾声里汇成的那张大图，先占住，免得前面的幕把它用掉
+    const allStills = stillPool
+    const coverImg = pickCover(photoEntries, cfg.coverEntryId) || snap.cover || (photoEntries[photoEntries.length - 1] && photoEntries[photoEntries.length - 1].stills[0]) || allStills[0]
+    markUsed(coverImg)
 
     // 主线：沿着我们的先后顺序，把整段故事分成若干段，每段里随机挑一组（好的更容易被挑中）
     const rest = photoEntries.filter((e) => e !== first)
@@ -359,16 +449,18 @@
       chosen.push(best)
     }
     const road = chosen.map((e) => {
-      const n = e.stills.length
+      const s = e.stills.filter(isFree)
+      const n = s.length
+      if (!n) return null
       const base = { at: e.at, title: titleOf(e), quote: pickQuote(e.body, 34) }
       let scene
-      if (n >= 4 && R() < 0.55) scene = Object.assign(base, { kind: "grid", imgs: shuffle(e.stills).slice(0, 4), dur: 5.6 })
-      else if (n >= 3) scene = Object.assign(base, { kind: "pol", imgs: shuffle(e.stills).slice(0, 3), dur: 6.2 })
-      else if (n === 2 && R() < 0.6) scene = Object.assign(base, { kind: "pol", imgs: shuffle(e.stills).slice(0, 2), dur: 6.0 })
-      else scene = Object.assign(base, { kind: "photo", img: pick(e.stills), dir: R() < 0.5 ? 1 : -1, dur: 4.8 })
+      if (n >= 4 && R() < 0.55) scene = Object.assign(base, { kind: "grid", imgs: shuffle(s).slice(0, 4), dur: 5.6 })
+      else if (n >= 3) scene = Object.assign(base, { kind: "pol", imgs: shuffle(s).slice(0, 3), dur: 6.2 })
+      else if (n === 2 && R() < 0.6) scene = Object.assign(base, { kind: "pol", imgs: shuffle(s).slice(0, 2), dur: 6.0 })
+      else scene = Object.assign(base, { kind: "photo", img: pick(s), dir: R() < 0.5 ? 1 : -1, dur: 4.8 })
       ;(scene.imgs || [scene.img]).forEach(markUsed)
       return scene
-    })
+    }).filter(Boolean)
     // 视频：随机挑几段，按它在故事里本来的先后位置放
     const videoScenes = shuffle(videoItems).slice(0, cfg.videoScenes).map((it) => ({
       kind: "video", video: it.v, title: titleOf(it.e), quote: pickQuote(it.e.body, 34), at: it.e.at, dur: 7.2
@@ -384,37 +476,43 @@
       story.splice(clamp(pos, 1, story.length), 0, sc)
     })
 
-    // 某一幕里"当前这张照片"：用来让相邻的幕共用同一张画面，衔接起来不突兀
-    const stillOf = (sc) => {
-      if (!sc) return null
-      if (sc.img) return sc.img
-      if (sc.imgs && sc.imgs[0]) return sc.imgs[0]
-      if (sc.video && sc.video.thumb) return { src: sc.video.thumb, thumb: sc.video.thumb }
-      if (sc.bgs && sc.bgs[0]) return sc.bgs[0]
-      return null
-    }
     // 在某一幕"之后"插入新的一幕
     const insertAfter = (ref, sc) => {
       const i = story.indexOf(ref)
       story.splice(i < 0 ? story.length : i + 1, 0, sc)
     }
 
-    // 纪念日：放回故事里它本来的位置。第一次见面在最开头（下面单独放），在一起放在"表白"之后，其余的（如生日）放在中后段
+    // 纪念日：放回故事里它本来的位置。第一次见面在最开头（下面单独放），在一起放在"表白"之后，其余的（如生日）放在中后段。
+    // 背景照片都是没用过的新照片，不会和别处重复。
     const meetDate = dates.find((d) => /见面|初见|认识/.test(d.title || ""))
     const togetherDate = dates.find((d) => /表白|在一起|恋爱|官宣/.test(d.title || ""))
     const otherDates = shuffle(dates.filter((d) => d !== meetDate && d !== togetherDate))
     if (togetherDate && cfg.dateScenes >= 2) {
       let ref = story.find((s) => /表白/.test(s.title || ""))
       if (!ref) ref = story[Math.floor(story.length * 0.3)]
-      insertAfter(ref, dateScene(togetherDate, now, [stillOf(ref) || fresh(1)[0]]))
+      insertAfter(ref, dateScene(togetherDate, now, fresh(1), pick))
     }
     otherDates.slice(0, Math.max(0, cfg.dateScenes - 2)).forEach((d, i) => {
       const ref = story[clamp(Math.floor(story.length * (0.58 + 0.12 * i)), 1, story.length - 1)]
-      insertAfter(ref, dateScene(d, now, [stillOf(ref) || fresh(1)[0]]))
+      insertAfter(ref, dateScene(d, now, fresh(1), pick))
     })
 
-    // "想你"：不再单独成章，而是穿插在后半段——看完一段回忆，接着是"此刻的我"，用同一张照片接上
-    const letterPicks = letters.map((t) => {
+    // ── "想你"有三种呈现 ──
+    // 1) 信笺：把我写的一整段话（2~4 句），在信纸上一个字一个字写出来，放在故事讲完之后
+    // 2) 一句话：穿插在后半段，看完一段回忆，接着是"此刻的我"
+    // 3) 字句星河：我写的那么多句想你，像星星一样一句一句升起来，并数一数一共写了多少个字
+    const passages = shuffle(letters.map((t) => ({ t, p: pickPassage(t.body, cfg.paperChars) })).filter((x) => x.p))
+    const paperChosen = passages.slice(0, cfg.letterPapers).sort((a, b) => a.t.at - b.t.at)
+    const paperIds = new Set(paperChosen.map((x) => x.t.id))
+    const paperScenes = paperChosen.map((x) => {
+      const chars = x.p.reduce((n, s) => n + Array.from(s).length, 0)
+      return {
+        kind: "paper", hello: pick(COPY.paper.hello), date: cnMonthDay(new Date(x.t.at)), sents: x.p, sign: pick(COPY.paper.sign),
+        seal: COPY.paper.seal, letterId: x.t.id, bgs: fresh(1), cps: 8, dur: 2.4 + chars / 8 + 5.5, fi: 1.4, fo: 1.2
+      }
+    })
+
+    const letterPicks = letters.filter((t) => !paperIds.has(t.id)).map((t) => {
       const meta = {}
       const line = pickLine(t.body, cfg.letterChars, meta)
       return { t, line, fallback: meta.blocked || meta.score < 2.5 }
@@ -425,6 +523,7 @@
     let fbIndex = Math.floor(R() * COPY.letterFallback.length)
     const baseStory = story.slice()
     const usedRef = new Set()
+    const wovenLines = new Set()
     letterChosen.forEach((x, k) => {
       let idx = Math.floor(baseStory.length * (0.4 + (0.58 * (k + 0.5)) / letterChosen.length) + (R() - 0.5) * 1.4)
       idx = clamp(idx, 1, baseStory.length - 1)
@@ -433,13 +532,26 @@
       const ref = baseStory[idx]
       let line = x.line
       if (x.fallback) line = COPY.letterFallback[fbIndex++ % COPY.letterFallback.length]
+      wovenLines.add(line)
       const n = Array.from(line).length
-      const img = stillOf(ref) || fresh(1)[0]
       insertAfter(ref, {
-        kind: "photo", letter: true, img, title: cnMonthDay(new Date(x.t.at)), quote: line, letterId: x.t.id, warn: x.fallback,
+        kind: "photo", letter: true, img: fresh(1)[0], title: cnMonthDay(new Date(x.t.at)), quote: line, letterId: x.t.id, warn: x.fallback,
         kicker: pick(COPY.letterKickers), at: ref.at || 0, dir: R() < 0.5 ? 1 : -1, dur: clamp(2.4 + n / 11 + 2.2, 5.6, 8.2), fi: 1.0, fo: 1.0
       })
     })
+
+    // 字句星河：每一段想你里挑一句最好的，按写的先后升起来
+    let skyLines = []
+    letters.forEach((t) => {
+      const meta = {}
+      const line = pickLine(t.body, 16, meta)
+      if (!meta.blocked && meta.score >= 2 && !/[她他]/.test(line) && !wovenLines.has(line) && !skyLines.includes(line)) skyLines.push(line)
+    })
+    if (skyLines.length > cfg.skyLines) {
+      const keep = new Set(shuffle(skyLines.map((_, i) => i)).slice(0, cfg.skyLines))
+      skyLines = skyLines.filter((_, i) => keep.has(i))
+    }
+    const totalChars = letters.reduce((n, t) => n + countChars(t.body), 0)
 
     // 衔接词：在一些相邻的幕之间轻轻点一句"后来""还有一次……"，让它们像一件事接着一件事
     const connectors = shuffle(COPY.connectors)
@@ -488,26 +600,37 @@
     const opening = pick(COPY.openings)
     add(over(seqLines(opening, { cps: 6.5, gap: 1.0, sizes: ["lg"] }), 2.0, { bgs: fresh(3), fi: 1.6, fo: 1.2 }))
     add(over([
-      { text: COPY.title.main, size: "xl", at: 0.8, cps: 4 },
+      { text: pick(COPY.title.main), size: "xl", at: 0.8, cps: 4 },
       { flourish: true, at: 3.2 },
-      { text: COPY.title.sub, size: "sm", gold: true, at: 3.8 }
+      { text: pick(COPY.title.sub), size: "sm", gold: true, at: 3.8 }
     ], 1.4, { bgs: fresh(1), dur: 6.6 }))
 
     // 故事：先是第一次见面，接着是你递来的第一张照片，然后一路走下来
     chapter("我们的故事", 0.45)
-    if (meetDate && first) add(dateScene(meetDate, now, [first.stills[0]]), 0.2)
+    if (meetDate && first) add(dateScene(meetDate, now, fresh(1), pick), 0.2)
     if (first) {
       add({
-        kind: "photo", img: first.stills[0], title: titleOf(first), quote: pickQuote(first.body, 36) || COPY.firstPhotoLine,
-        kicker: COPY.firstKicker, develop: true, dir: 1, dur: 9.5, fi: 1.4, fo: 1.0
+        kind: "photo", img: first.stills[0], title: titleOf(first), quote: pickQuote(first.body, 36) || pick(COPY.firstPhotoLine),
+        kicker: pick(COPY.firstKicker), develop: true, dir: 1, dur: 9.5, fi: 1.4, fo: 1.0
       }, 0.4)
     }
     story.forEach((sc, i) => add(sc, i === 0 ? 0.3 : 0.5))
 
+    // 故事讲完，把心里话写出来：先是几封信，再是字句星河
+    if (paperScenes.length || skyLines.length >= 5) chapter("写给你的话", 0.6)
+    paperScenes.forEach((sc, i) => add(sc, i === 0 ? 0.3 : 0.4))
+    if (skyLines.length >= 5) {
+      const n = skyLines.length
+      const gap = clamp(11 / n, 0.6, 1.0)
+      add({
+        kind: "sky", lines: skyLines, gap, total: totalChars, count: letters.length, bgs: fresh(2),
+        kick: pick(COPY.sky.kick), unit: COPY.sky.unit, sub: pick(COPY.sky.sub), life: 8.6,
+        dur: 3.4 + (n - 1) * gap + 8.6 + 2.0, fi: 1.4, fo: 1.2
+      }, 0.3)
+    }
+
     // 全集：所有故事一起出现，数一数我们有多少
     chapter("全集", 0.9)
-    const allStills = stillPool
-    const coverImg = pickCover(photoEntries, cfg.coverEntryId) || snap.cover || (photoEntries[photoEntries.length - 1] && photoEntries[photoEntries.length - 1].stills[0]) || allStills[0]
     if (allStills.length) {
       const seenTitle = new Set()
       let titles = entries
@@ -524,7 +647,8 @@
       const sub = [bits.join("  ·  ")]
       if (met) sub.push(`从第一次见你，已经 ${met} 天`)
       add({
-        kind: "catalog", tiles: mosaicTiles(allStills, R), cover: coverImg, titles, count: entries.length, sub, line: COPY.mosaicLine,
+        kind: "catalog", tiles: mosaicTiles(allStills, R), cover: coverImg, titles, count: entries.length, sub, line: pick(COPY.mosaicLine),
+        kick: pick(COPY.catalog.kick),
         dur: 20.5 + titles.length * 0.15, fi: 1.4, fo: 1.2
       }, 0.3)
     }
@@ -532,9 +656,9 @@
     add(over(seqLines(closing, { cps: 7, gap: 0.8, sizes: closing.map((_, i) => (i === closing.length - 1 ? "lgm" : "md")) }), 2.0, { bgs: fresh(4), fi: 1.4, fo: 1.2 }), 0.3)
     const d = new Date(now)
     add(over([
-      { text: COPY.ending.main, size: "lg", at: 1.0, cps: 5.5 },
+      { text: pick(COPY.ending.main), size: "lg", at: 1.0, cps: 5.5 },
       { flourish: true, at: 4.2 },
-      { text: COPY.ending.sign, size: "md", gold: true, at: 4.8 },
+      { text: pick(COPY.ending.sign), size: "md", gold: true, at: 4.8 },
       { text: `${cnYear(d.getFullYear())}年${cnMonthDay(d)}`, size: "sm", at: 5.8 }
     ], 3.2, { bgs: coverImg ? [coverImg] : [], fi: 1.4, fo: 0, last: true }))
 
@@ -589,7 +713,7 @@
     return tiles
   }
 
-  function dateScene(d, now, bgs) {
+  function dateScene(d, now, bgs, pick) {
     const start = parseDate(d.date)
     const today = dayStart(now)
     const birthday = /生日/.test(d.title || "")
@@ -608,7 +732,7 @@
       to = Math.max(0, Math.floor((today - start) / 86400000))
       headWord = "到今天，已经"
     }
-    const sub = COPY.dateLine.find((row) => row[0].test(d.title || ""))[1]
+    const sub = pick(COPY.dateLine.find((row) => row[0].test(d.title || ""))[1])
     return { kind: "date", kicker, title: d.title || "", headWord, to, label, sub, bgs, dur: 6.4, fi: 0.8, fo: 0.8 }
   }
 
@@ -682,11 +806,20 @@
     v.addEventListener("loadeddata", done)
     v.addEventListener("canplay", done)
     v.addEventListener("error", () => {
+      // 放映小视频出问题时，退回播原视频；原视频也不行，就只显示封面照片
+      if (rec.orig && !v._fellBack) {
+        v._fellBack = true
+        v.src = rec.orig
+        return
+      }
       v._bad = true
       v.style.display = "none"
       done()
     })
-    v._timer = setTimeout(done, 20000) // 实在太慢，也别让整部片子一直等
+    v._timer = setTimeout(() => {
+      v._giveUp = true // 实在太慢，也别让整部片子一直等
+      done()
+    }, 20000)
     v.src = rec.src
     return v
   }
@@ -815,8 +948,9 @@
       update(lt, env) {
         const k = clamp(lt / sc.dur)
         const dx = (sc.dir || 1) * (1.4 - 2.8 * k)
-        box.style.transform = `translate3d(${dx}%,${-1.6 * k}%,0) scale(${1 + (isVideo ? 0.03 : 0.085) * k})`
-        if (bg) bg.style.transform = `scale(${1.04 + 0.05 * k})`
+        // 视频不做推近和平移：画面一直在动，再叠一层缩放会更吃力、更容易卡
+        if (!isVideo) box.style.transform = `translate3d(${dx}%,${-1.6 * k}%,0) scale(${1 + 0.085 * k})`
+        if (bg && !isVideo) bg.style.transform = `scale(${1.04 + 0.05 * k})`
         if (sc.develop && main) {
           const d = easeOut(clamp(lt / 3.2))
           main.style.filter = `blur(${((1 - d) * 14).toFixed(2)}px) brightness(${(0.22 + 0.78 * d).toFixed(3)}) saturate(${(0.15 + 0.85 * d).toFixed(3)}) sepia(${((1 - d) * 0.7).toFixed(3)})`
@@ -833,7 +967,8 @@
   // 视频跟着时间走：网页里让它自己播，只在偏差太大时校正；导出时逐帧精确定位
   function syncVideo(v, lt, env) {
     const d = v.duration
-    const target = isFinite(d) && d > 0.5 ? lt % d : lt
+    const hasLen = isFinite(d) && d > 0.5
+    const target = hasLen ? lt % d : lt
     if (env && env.exact) {
       if (!v.paused) v.pause()
       if (Math.abs(v.currentTime - target) > 0.02) v.currentTime = target
@@ -842,7 +977,11 @@
         const p = v.play()
         if (p && p.catch) p.catch(() => {})
       }
-      if (!v.seeking && Math.abs(v.currentTime - target) > 0.6) v.currentTime = target
+      // 让视频自己顺着播；只有偏差真的很大才校正（频繁跳转正是卡顿的来源）。
+      // 视频会循环，所以偏差要按"绕一圈"来算，免得在循环的接缝处误判。
+      let diff = Math.abs(v.currentTime - target)
+      if (hasLen) diff = Math.min(diff, d - diff)
+      if (!v.seeking && diff > 1.2) v.currentTime = target
     } else if (!v.paused) {
       v.pause()
     }
@@ -1043,7 +1182,7 @@
     })
     const head = div("c-head")
     head.innerHTML = `
-      <p class="c-kick">${esc(COPY.catalog.kick)}</p>
+      <p class="c-kick">${esc(sc.kick || COPY.catalog.kick[0])}</p>
       <p class="c-num"><b>0</b><span>${esc(COPY.catalog.unit)}</span></p>
       <i class="show-flourish"></i>
       <p class="c-sub">${sc.sub.map(esc).join("<br>")}</p>`
@@ -1108,6 +1247,133 @@
     }
   }
 
+  // 信笺：一张信纸慢慢浮上来，我写的话一个字一个字被"写"出来，最后落款、盖一枚小印章
+  function mkPaper(sc) {
+    const el = div("show-scene show-paper")
+    const back = mkBackdrop(sc.bgs || [], sc.dur)
+    el.appendChild(back.el)
+    el.appendChild(div("veil"))
+    const card = div("p-card")
+    card.innerHTML = `
+      <p class="p-date">${esc(sc.date)}</p>
+      <p class="p-hello"></p>
+      <div class="p-body"></div>
+      <div class="p-foot"><span class="p-seal">${esc(sc.seal)}</span><span class="p-sign">${esc(sc.sign)}</span></div>`
+    el.appendChild(card)
+    const cps = sc.cps || 8
+    const chars = []
+    let at = 1.4
+    const typeInto = (parent, text) => {
+      Array.from(text).forEach((ch) => {
+        const s = document.createElement("span")
+        s.className = "c"
+        s.textContent = ch
+        parent.appendChild(s)
+        chars.push({ s, t: at })
+        at += 1 / cps
+      })
+    }
+    typeInto(card.querySelector(".p-hello"), sc.hello)
+    at += 0.5
+    const body = card.querySelector(".p-body")
+    sc.sents.forEach((sent) => {
+      const p = document.createElement("p")
+      body.appendChild(p)
+      typeInto(p, sent)
+      at += 0.45
+    })
+    const endAt = at
+    const date = card.querySelector(".p-date")
+    const sign = card.querySelector(".p-sign")
+    const seal = card.querySelector(".p-seal")
+    return {
+      el,
+      imgs: back.imgs,
+      vids: [],
+      update(lt) {
+        back.update(lt)
+        const e = easeOut(clamp(lt / 1.3))
+        card.style.opacity = e
+        card.style.transform = `translate(0,${(-50 + (1 - e) * 6).toFixed(2)}%) rotate(${(-1.1 + Math.sin(lt * 0.5) * 0.25).toFixed(3)}deg)`
+        date.style.opacity = easeOut(clamp((lt - 0.7) / 0.8))
+        chars.forEach((c) => {
+          const o = clamp((lt - c.t) / 0.3)
+          if (c.s._o !== o) {
+            c.s._o = o
+            c.s.style.opacity = o
+          }
+        })
+        sign.style.opacity = easeOut(clamp((lt - endAt - 0.3) / 0.9))
+        const k = easeOut(clamp((lt - endAt - 1.1) / 0.5))
+        seal.style.opacity = k
+        seal.style.transform = `rotate(-9deg) scale(${(1.5 - 0.5 * k).toFixed(3)})`
+      }
+    }
+  }
+
+  // 字句星河：每一段想你里最好的一句，像星星一样从下面慢慢升起；顶上数着我一共写了多少个字
+  function mkSky(sc) {
+    const el = div("show-scene show-sky")
+    const back = mkBackdrop(sc.bgs || [], sc.dur)
+    el.appendChild(back.el)
+    el.appendChild(div("veil"))
+    const head = div("c-head")
+    head.innerHTML = `
+      <p class="c-kick">${esc(sc.kick)}</p>
+      <p class="c-num"><b>0</b><span>${esc(sc.unit)}</span></p>
+      <i class="show-flourish"></i>
+      <p class="c-sub">${esc(sc.sub)}</p>`
+    el.appendChild(head)
+    const holder = div("sk-lines")
+    el.appendChild(holder)
+    const T0 = 3.4
+    const stars = sc.lines.map((text, i) => {
+      const s = document.createElement("span")
+      s.className = `sk${i % 3 === 0 ? " gold" : ""}`
+      s.textContent = text
+      holder.appendChild(s)
+      return { s, x: 50 + (((i * 37) % 7) - 3) * 3.4, t0: T0 + i * sc.gap, ph: i * 1.7 }
+    })
+    const numB = head.querySelector("b")
+    const fl = head.querySelector(".show-flourish")
+    const sub = head.querySelector(".c-sub")
+    return {
+      el,
+      imgs: back.imgs,
+      vids: [],
+      update(lt) {
+        back.update(lt)
+        head.style.opacity = easeOut(clamp((lt - 0.6) / 1.2))
+        const v = Math.round(sc.total * easeOut(clamp((lt - 1.0) / 3.6)))
+        if (numB._v !== v) {
+          numB._v = v
+          numB.textContent = withCommas(v)
+        }
+        const f = easeOut(clamp((lt - 3.0) / 1.0))
+        fl.style.opacity = f
+        fl.style.transform = `scaleX(${f})`
+        sub.style.opacity = easeOut(clamp((lt - 4.0) / 1.2))
+        stars.forEach((o) => {
+          const k = (lt - o.t0) / sc.life
+          if (k < 0 || k > 1) {
+            if (o.s._o !== 0) {
+              o.s._o = 0
+              o.s.style.opacity = 0
+            }
+            return
+          }
+          const a = easeOut(clamp(k / 0.14)) * (1 - easeOut(clamp((k - 0.76) / 0.24)))
+          o.s._o = a
+          o.s.style.opacity = a.toFixed(3)
+          const x = o.x + Math.sin(lt * 0.8 + o.ph) * 1.4
+          o.s.style.transform = `translate3d(-50%,0,0)`
+          o.s.style.left = `${x.toFixed(2)}%`
+          o.s.style.top = `${(100 - 62 * k).toFixed(2)}%`
+        })
+      }
+    }
+  }
+
   function mkStats(sc) {
     const el = div("show-scene show-stats")
     const back = mkBackdrop(sc.bgs || [], sc.dur)
@@ -1151,6 +1417,8 @@
     date: mkDate,
     mosaic: mkMosaic,
     catalog: mkCatalog,
+    paper: mkPaper,
+    sky: mkSky,
     stats: mkStats
   }
 
@@ -1241,6 +1509,22 @@
   // ───────────────────────── 引擎：render(t) ─────────────────────────
   const LOOK = 14 // 提前多少秒开始加载后面的照片和视频
 
+  // 视频"吃饱了"没有：已经能顺畅播放，或者往后已缓冲出 2.5 秒（短视频则是缓冲到结尾）
+  function videoFed(v, lt) {
+    if (v._bad || v._giveUp || v.error) return true
+    if (v.readyState >= 4) return true
+    if (v.readyState < 3 && lt > 0.2) return false // 播到一半没数据了
+    const t = v.currentTime
+    for (let i = 0; i < v.buffered.length; i++) {
+      if (v.buffered.start(i) <= t + 0.1 && v.buffered.end(i) >= t) {
+        const ahead = v.buffered.end(i) - t
+        const left = isFinite(v.duration) ? v.duration - t : 99
+        return ahead >= Math.min(2.5, left - 0.05)
+      }
+    }
+    return false
+  }
+
   function createEngine(host, tl, opts) {
     const o = opts || {}
     const stage = div("show-stage")
@@ -1325,7 +1609,9 @@
         }
         const imgs = strict ? Array.from(m.el.querySelectorAll("img")) : m.imgs
         if (imgs.some((im) => (strict || im._req) && !im._ok)) ok = false
-        if ((m.vids || []).some((v) => !v._ok)) ok = false
+        // 视频：要先缓冲出几秒再开始，播的过程中如果又"饿"了，就让整部片子先等一等，等它缓冲好再继续——
+        // 这样视频不会一卡一卡的，也不会和画面、音乐错开。
+        if ((m.vids || []).some((v) => !v._ok || (!strict && !videoFed(v, t - sc.start)))) ok = false
       })
       return ok
     }
