@@ -531,7 +531,18 @@ body.is-showing #petals { display: none !important; }
   justify-content: space-between;
 }
 .show-ui .ui-chap { font-size: calc(var(--u) * 3.1); letter-spacing: 0.22em; color: rgba(217, 191, 143, 0.82); }
-.show-ui .ui-btns { display: flex; gap: calc(var(--u) * 2); pointer-events: auto; }
+.show-ui .ui-btns { display: flex; gap: calc(var(--u) * 2); pointer-events: none; }
+.show-ui .ui-top, .show-ui .ui-bottom { opacity: 0; transition: opacity 0.5s ease; }
+.show-ui.ctrl-on .ui-top, .show-ui.ctrl-on .ui-bottom { opacity: 1; }
+.show-ui.ctrl-on .ui-btns { pointer-events: auto; }
+.show-ui .ui-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--u) * 5);
+  display: flex;
+  justify-content: center;
+}
 .show-ui .ui-btn {
   padding: 0.35em 1.1em;
   border: 1px solid rgba(255, 255, 255, 0.26);

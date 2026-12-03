@@ -216,7 +216,7 @@ async function main() {
   if (opt("web", false)) {
     // 调试用：按网页上真实的方式播放（不是导出），隔几秒执行 --eval 的表达式并打印
     if (opt("throttle", false)) await send("Emulation.setCPUThrottlingRate", { rate: Number(opt("throttle", 4)) }) // 调试用：模拟较慢的手机
-    await send("Page.navigate", { url: `${base}/?show=1&seed=${SEED}` })
+    await send("Page.navigate", { url: opt("gate", false) ? `${base}/` : `${base}/?show=1&seed=${SEED}` })
     for (let i = 0; i < Number(opt("rounds", 4)); i++) {
       await sleep(Number(opt("every", 4000)))
       console.log(JSON.stringify(await ev(String(opt("eval", "document.title"))).catch((e) => "ERR " + e.message)))

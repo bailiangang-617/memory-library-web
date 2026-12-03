@@ -3300,7 +3300,7 @@ function openTheBook() {
   }, 1100)
 }
 
-function unlock() {
+async function unlock() {
   const code = $("gate-input").value.trim().toLowerCase()
   if (!ACCESS[code]) {
     $("gate-error").classList.remove("hidden")
@@ -3308,9 +3308,22 @@ function unlock() {
   }
   rememberGate(code)
   openTheBook()
-  // 别人（只读口令）第一次翻开时，先放映给她看；自己用编辑口令进来则回到封面，按需点"放映"
-  const wantShow = new URLSearchParams(location.search).get("show") === "1"
-  if (wantShow || (!canWrite() && !sessionStorage.getItem("om_show_seen"))) startShow()
+  // 只读口令（hzq）翻开后直接放映给她看；自己用编辑口令进来则回到封面，按需点"放映"
+  const wantShow = new URLSearchParams(location.search).get("show") === "1" || !canWrite()
+  if (!wantShow) return
+  if (!dataLoaded) {
+    flashNote("正在翻开…")
+    try {
+      await ensureLoaded()
+    } catch (error) {
+      try { await ensureLoaded() } catch (again) {
+        flashNote("云端读取失败，刷新一下再试")
+        return
+      }
+    }
+    render()
+  }
+  startShow()
 }
 
 function onSheetClick(event) {
@@ -4086,11 +4099,24 @@ function shouldSelfTest() {
   return window.FORCE_SELFTEST === true || new URLSearchParams(location.search).get("selftest") === "1"
 }
 
+// 数据读取：只读一次，口令输入得比数据到得早时，先等它读完（读失败则再试一次）
+let dataLoaded = false
+let dataLoading = null
+function ensureLoaded() {
+  if (dataLoaded) return Promise.resolve()
+  if (!dataLoading) {
+    dataLoading = loadAll()
+      .then(() => { dataLoaded = true })
+      .finally(() => { dataLoading = null })
+  }
+  return dataLoading
+}
+
 async function boot() {
   bindEvents()
   const selftest = shouldSelfTest()
   try {
-    await loadAll()
+    await ensureLoaded()
   } catch (error) {
     if (selftest) {
       document.title = `SELFTEST_FAIL load ${error.message}`
@@ -4120,7 +4146,7 @@ async function boot() {
     startBgm()
   }
   render()
-  if (gateOpen() && query.get("show") === "1") startShow()
+  if (gateOpen() && (query.get("show") === "1" || (!canWrite() && !sessionStorage.getItem("om_show_seen")))) startShow()
 }
 
 boot()

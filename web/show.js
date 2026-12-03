@@ -1,4 +1,4 @@
-// 放映：把整个网站放映成一部短片。
+﻿// 放映：把整个网站放映成一部短片。
 //
 // 设计要点
 // 1) 每次放映都用一个"随机种子"从全部内容里抽一批出来、随机组合，所以每次看到的都不一样；
@@ -1793,8 +1793,15 @@
       <div class="ui-top">
         <span class="ui-chap" id="show-chap"></span>
         <span class="ui-btns">
-          <button type="button" class="ui-btn" data-show="mute" aria-label="静音">♪</button>
           <button type="button" class="ui-btn" data-show="exit">自己翻 ›</button>
+        </span>
+      </div>
+      <div class="ui-bottom">
+        <span class="ui-btns">
+          <button type="button" class="ui-btn" data-show="prev" aria-label="上一段">‹ 上一段</button>
+          <button type="button" class="ui-btn" data-show="pause" id="show-pause" aria-label="暂停">暂停</button>
+          <button type="button" class="ui-btn" data-show="next" aria-label="下一段">下一段 ›</button>
+          <button type="button" class="ui-btn" data-show="mute" aria-label="静音">♪</button>
         </span>
       </div>
       <div class="ui-center" id="show-center"></div>
@@ -1875,6 +1882,7 @@
       }
       if (t >= T && !ended) {
         ended = true
+        showCtrl(false)
         endEl.classList.remove("hidden")
         audioSync(false)
       }
@@ -1907,12 +1915,26 @@
       seek(0)
     }
 
+    // 控件平时藏着，点一下画面才浮出来，几秒后自己退下（暂停时一直留着）
+    let ctrlTimer = 0
+    function showCtrl(on) {
+      clearTimeout(ctrlTimer)
+      ui.classList.toggle("ctrl-on", on)
+      if (on && !paused && !ended) ctrlTimer = setTimeout(() => ui.classList.remove("ctrl-on"), 3800)
+    }
+    function bumpCtrl() {
+      if (ui.classList.contains("ctrl-on")) showCtrl(true)
+    }
+
     function togglePause() {
       if (ended) return
       paused = !paused
       host.classList.toggle("is-paused", paused)
       centerEl.textContent = paused ? "❚❚" : ""
+      const pb = ui.querySelector("#show-pause")
+      if (pb) pb.textContent = paused ? "继续" : "暂停"
       audioSync(false)
+      if (ui.classList.contains("ctrl-on")) showCtrl(true)
     }
 
     function jump(dir) {
@@ -1929,6 +1951,7 @@
     function close(why) {
       if (!alive) return
       alive = false
+      clearTimeout(ctrlTimer)
       cancelAnimationFrame(raf)
       window.removeEventListener("resize", onResize)
       document.removeEventListener("keydown", onKey)
@@ -1961,17 +1984,21 @@
     host.addEventListener("click", (e) => {
       const b = e.target.closest("[data-show]")
       if (!b) {
-        if (!ended) togglePause()
+        if (!ended) showCtrl(!ui.classList.contains("ctrl-on"))
         return
       }
       e.stopPropagation()
       const act = b.dataset.show
       if (act === "exit") close("exit")
+      else if (act === "pause") togglePause()
+      else if (act === "prev") { jump(-1); bumpCtrl() }
+      else if (act === "next") { jump(1); bumpCtrl() }
       else if (act === "browse") close("browse")
       else if (act === "again") reshuffle()
       else if (act === "mute") {
         muted = !muted
         b.classList.toggle("off", muted)
+        bumpCtrl()
         audioSync(false)
       }
     })
