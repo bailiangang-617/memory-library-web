@@ -42,64 +42,102 @@
       ["给紫钦。", "有些话，我想用照片说。", "你慢慢看。"],
       ["紫钦，", "我把我们的日子，", "一张一张翻出来了。", "不急，你慢慢看。"],
       ["想给你看一样东西。", "不是什么大事，", "只是我们走过的这一年。"],
-      ["紫钦，", "如果有一天你想起我们，", "希望你会想起这些。"]
+      ["紫钦，", "如果有一天你想起我们，", "希望你会想起这些。"],
+      ["紫钦，", "我把想对你说的话，", "藏进了这些照片里。", "愿你看到的时候，", "也能听见我。"],
+      ["这一年里，", "你出现过的每一个地方，", "我都舍不得忘。", "紫钦，你看。"],
+      ["我不太会说漂亮话，", "所以把我们的日子，", "一张一张摆在你面前。", "紫钦，请你看看。"],
+      ["夜深了，", "我又把我们的照片翻出来了。", "紫钦，", "这一次，我想让你也看看。"],
+      ["紫钦，", "有一些瞬间，", "我一直替你存着。", "现在，都还给你。"],
+      ["谢谢你出现在我的照片里，", "也谢谢你，", "出现在我的日子里。"],
+      // 下面几种会用到你实际放进来的内容（天数、照片数、信的数量、字数）
+      ["紫钦，", "从遇见你那天算起，", "已经 {days} 天了。", "我还是记得很清楚。"],
+      ["紫钦，", "这里有 {photos} 张照片，", "{letters} 封写给你的信。", "每一样，都是我舍不得丢的。"],
+      ["紫钦，", "我把 {photos} 张照片，", "和 {chars} 个字，", "都留在了这里。", "你慢慢看。"],
+      ["这是我写给你的，", "第 {nextLetter} 封信。", "只不过这一次，", "我用照片和音乐来写。"]
     ],
     title: {
       main: ["给　紫钦"],
-      sub: ["一本只写给你的册子", "我们这一年的小小纪念册", "把日子，一页一页收好", "只给你一个人看"]
+      sub: ["一本只写给你的册子", "我们这一年的小小纪念册", "把日子，一页一页收好", "只给你一个人看", "写给紫钦的一封长信", "没寄出的话，都在这里", "关于你的，我都记得", "一年的光，一页一页"]
     },
     // 故事从"第一次见面"讲起，没有章节标题；一件事接着一件事，中间用这些轻轻的衔接词连起来
-    firstKicker: ["你递来的第一张照片", "故事，从这一张开始"],
-    firstPhotoLine: ["原来最小的一件事，也值得记一辈子。", "那时候，我还不知道这是个开始。"],
-    connectors: ["后来", "还有一次", "你还记得吗", "再后来", "那阵子", "有一天", "慢慢地", "那些日子", "再往后", "说起来", "对了", "那天"],
+    firstKicker: ["你递来的第一张照片", "故事，从这一张开始", "最初的那一张", "你随手发来的那张照片"],
+    firstPhotoLine: ["原来最小的一件事，也值得记一辈子。", "那时候，我还不知道这是个开始。", "它并不特别，却是我们的起点。", "我当时没想到，这一张会陪我走这么远。"],
+    connectors: ["后来", "还有一次", "你还记得吗", "再后来", "那阵子", "有一天", "慢慢地", "那些日子", "再往后", "说起来", "对了", "那天", "不知不觉", "转眼", "有时候", "有一回"],
+    // 照片里的内容和这些词对得上时，衔接语换成贴着内容的那一句（每次放映不重复用同一句）
+    topics: [
+      [/吃|饭|餐|蛋糕|烤|冰激凌|好吃|排骨|鸭腿|山姆|寿喜|美食|馋|猪头/, ["有一顿饭，我记到现在", "那些一起吃过的好东西", "你吃饭的样子，我也想收藏", "好吃的东西，我总想分你一半"]],
+      [/礼物|伴手礼|买给你|给你买|送你|送给|耳机|钱包|雨伞|生日|贺卡|花束/, ["给你挑礼物的时候，心里全是你", "想送你的，从来不止这一件", "我喜欢给你买东西的那种开心"]],
+      [/拍|相机|镜头|壁纸|合照|自拍/, ["镜头里的你，总是最好看的", "我想把你的样子，都留下来", "按下快门的时候，我想的都是你"]],
+      [/小九|猫|咪/, ["说到它，我又想笑了", "有它在的画面，总是软软的"]],
+      [/信|写下|手写|文字/, ["有些话，写出来比说出来更真", "字里行间，都是我"]],
+      [/上海|广州|武汉|苏州|泰国|机场|飞机|异地|出差|赶路/, ["隔着很远的路，也想见你", "每一次奔向你，路都不算远", "路再远，也想见你一面"]],
+      [/笑|开心|臭美|可爱|搞笑|活泼|哈哈/, ["你笑起来，日子就亮了", "你开心，我就开心", "你的笑，我怎么都看不够"]],
+      [/想你|舍不得|不舍|分别|想哭|心疼/, ["有些时刻，心会轻轻疼一下", "舍不得的，从来不止一次"]],
+      [/好看|漂亮|旗袍|裙|衣|紫色|端庄|美女/, ["你穿什么，都好看", "原来“好看”，是有具体样子的", "你站在那里，就是风景"]],
+      [/健身|自律|努力|练/, ["认真生活的你，真的很迷人"]],
+      [/第一次|初次/, ["有很多第一次，我都记着", "每一个第一次，都因为是你"]]
+    ],
+    // 有的照片没有配字时，偶尔补上一句
+    silentLine: ["这一张，我没写字。", "有些画面，不需要解释。", "不用多说，你看就知道。", "照片替我说了。"],
     // 看完一段回忆，接着出现"此刻的我"：
-    letterKickers: ["此刻，我想起了这些", "翻到这里，我又想你了", "写到这儿，忽然很想你", "看着看着，就想你了", "夜深了，我又想起你", "这一页，我看了很久"],
+    letterKickers: ["此刻，我想起了这些", "翻到这里，我又想你了", "写到这儿，忽然很想你", "看着看着，就想你了", "夜深了，我又想起你", "这一页，我看了很久", "翻到这里，心里软了一下", "忽然很想把这句话说给你听", "写下这句的时候，我在想你"],
     catalog: {
-      kick: ["我们的故事，一共有", "数了数，我们留下的故事有", "翻了一遍才发现，我们的故事有"],
+      kick: ["我们的故事，一共有", "数了数，我们留下的故事有", "翻了一遍才发现，我们的故事有", "原来，我们已经有了", "一页一页数下来，故事有"],
       unit: "个"
     },
     dateLine: [
-      [/见面|初见|认识/, ["那一天起，日子开始有了颜色。", "原来遇见你，是这样一个普通的日子。", "后来我常常想，那天的风都是甜的。"]],
-      [/表白|在一起|恋爱|官宣/, ["那一天，我把整颗心都交给了你。", "那天说出口的话，我一个字都没有忘。", "那一天，是我最勇敢的一天。"]],
-      [/生日/, ["愿你那天一切都好，蛋糕是紫色的。", "愿你每一年的今天，都被人好好宠着。", "生日快乐，愿你永远被偏爱。"]],
-      [/./, ["我记得。", "这一天，我记得很清楚。"]]
+      [/见面|初见|认识/, ["那一天起，日子开始有了颜色。", "原来遇见你，是这样一个普通的日子。", "后来我常常想，那天的风都是甜的。", "我至今记得，你走过来的样子。", "有些相遇，当时只道是寻常。"]],
+      [/表白|在一起|恋爱|官宣/, ["那一天，我把整颗心都交给了你。", "那天说出口的话，我一个字都没有忘。", "那一天，是我最勇敢的一天。", "你说好的那一刻，我觉得全世界都在笑。", "原来幸福，是有声音的。"]],
+      [/生日/, ["愿你那天一切都好，蛋糕是紫色的。", "愿你每一年的今天，都被人好好宠着。", "生日快乐，愿你永远被偏爱。", "愿你许的每一个愿，都有回音。"]],
+      [/./, ["我记得。", "这一天，我记得很清楚。", "有些日子，我从来没有忘。", "这一天，我悄悄留着。"]]
     ],
     letterFallback: [
       "这一天，我还是很想你。", "这一夜，也是想你的一夜。", "有些话说不出口，就写在这里。", "今天的我，也在想你。",
-      "想你这件事，我一直没学会放下。", "我把想你的话，一句一句存了下来。", "有些心意，不说你也许不知道。"
+      "想你这件事，我一直没学会放下。", "我把想你的话，一句一句存了下来。", "有些心意，不说你也许不知道。",
+      "不说出口的话，我都写给了你。", "想你的时候，我就写一点。", "今天也是，很想你的一天。", "我把对你的想念，折成了字。"
     ],
-    mosaicLine: ["每一张，我都认真看过。", "每一张，我都舍不得删。", "这些，都是我们的日子。"],
+    mosaicLine: ["每一张，我都认真看过。", "每一张，我都舍不得删。", "这些，都是我们的日子。", "每一张里，都有你。", "我把它们，都认认真真留着。", "这么多张，都是我们的光。"],
     // 收尾的话，每次随机用其中一种
     closings: [
       ["我知道，有些路走着走着，就散了。", "可这些日子是真的，", "你笑起来的样子，也是真的。", "遇见你，是我这一年里，最好的事。"],
       ["谢谢你，把这些日子借给我。", "不管以后怎样，", "我都会记得你笑起来的样子。", "遇见你，是我这一年里，最好的事。"],
       ["不用回答我什么。", "我只是想让你知道，", "这些日子，我一天也没有忘。"],
       ["写了这么多，翻了这么多，", "说到底，只有一句：", "谢谢你，来过我的生活。"],
-      ["这一年，有笑，有泪，", "也有很多很多的你。", "我都好好收着了。"]
+      ["这一年，有笑，有泪，", "也有很多很多的你。", "我都好好收着了。"],
+      ["时间会带走很多东西，", "但带不走，", "我们在一起时，笑过的每一个瞬间。"],
+      ["我不知道你会不会看到这里，", "但我想，", "只要有一个人认真地爱过，", "这些日子，就不算白过。"],
+      ["谢谢你，让我知道，", "原来我可以这样，", "把一个人放在心上。"],
+      ["我把最好的那些，", "都留在了这里。", "愿你想起的时候，", "心里是暖的。"],
+      ["愿你知道，", "有人这样真心地，", "爱着你。"],
+      // 下面几种会引用你自己写过的话、或数一数你放进来的东西
+      ["我曾经写下过一句：", "“{myline}”", "过了这么久，", "我现在，还是这样想。"],
+      ["这一路，我写下了", "{chars} 个字，", "留下了 {photos} 张照片。", "说来说去，只有一个意思：", "我很珍惜你。"],
+      ["这 {days} 天里，", "有好多好多的瞬间，", "我都在心里，对你说过一遍。", "现在，把它们都放在这里了。"],
+      ["{letters} 封信，{photos} 张照片，", "都是我认认真真留下的。", "你若愿意，就当作，", "一份迟到的、很长的情话。"]
     ],
     ending: {
-      main: ["愿你被这个世界温柔以待。", "愿你一路平安，万事顺遂。", "愿你每天，都有值得开心的事。"],
-      sign: ["荣钢", "想你的荣钢"]
+      main: ["愿你被这个世界温柔以待。", "愿你一路平安，万事顺遂。", "愿你每天，都有值得开心的事。", "愿你想要的，都慢慢来到。", "愿所有的好运，都认得你。", "愿你岁岁平安，处处温柔。"],
+      sign: ["荣钢", "想你的荣钢", "爱你的荣钢"]
     },
     // 信笺：把我写的一段话，像一封信那样慢慢写出来
     paper: {
-      hello: ["紫钦：", "亲爱的紫钦：", "写给紫钦："],
-      sign: ["荣钢", "想你的荣钢"],
+      hello: ["紫钦：", "亲爱的紫钦：", "写给紫钦：", "紫钦大人：", "我的紫钦："],
+      sign: ["荣钢", "想你的荣钢", "你的荣钢"],
       seal: "钦"
     },
     // 信的全集：写过的每一封信，一封一封摆出来，数一数一共有多少
     wall: {
-      kick: ["我一共写了", "写给你的信，一共有"],
+      kick: ["我一共写了", "写给你的信，一共有", "这些日子，我写了"],
       unit: "封",
       // 某封信的标题不适合放（讲工作、带怨气……）时，换成这些
       titleFallback: ["想你的这一天", "没寄出的话", "今天的心事", "夜里写的字", "写给你的话", "藏在心里的话"],
-      sub: ["每一封，都是写给你的。", "每一封，我都写得很认真。", "纸短情长，怎么写也写不完。"]
+      sub: ["每一封，都是写给你的。", "每一封，我都写得很认真。", "纸短情长，怎么写也写不完。", "写给你的字，一个也没有少。"]
     },
     // 字句星河：我写的那么多句想你，像星星一样一句一句升起来
     sky: {
-      kick: ["这些日子，我写下了", "想你的时候，我一共写了"],
+      kick: ["这些日子，我写下了", "想你的时候，我一共写了", "悄悄地，我写下了"],
       unit: "个字",
-      sub: ["每一个字，都是想你。", "每一个字，都是没来得及说的话。", "字很多，心意只有一个。"]
+      sub: ["每一个字，都是想你。", "每一个字，都是没来得及说的话。", "字很多，心意只有一个。", "这些字，每一个都朝着你。"]
     }
   }
 
@@ -474,7 +512,7 @@
       const s = e.stills.filter(isFree)
       const n = s.length
       if (!n) return null
-      const base = { at: e.at, title: titleOf(e), quote: pickQuote(e.body, 34) }
+      const base = { at: e.at, title: titleOf(e), quote: pickQuote(e.body, 34), topic: `${e.title || ""} ${cleanText(e.body)}` }
       let scene
       if (n >= 4 && R() < 0.55) scene = Object.assign(base, { kind: "grid", imgs: shuffle(s).slice(0, 4), dur: 5.6 })
       else if (n >= 3) scene = Object.assign(base, { kind: "pol", imgs: shuffle(s).slice(0, 3), dur: 6.2 })
@@ -485,7 +523,7 @@
     }).filter(Boolean)
     // 视频：随机挑几段，按它在故事里本来的先后位置放
     const videoScenes = shuffle(videoItems).slice(0, cfg.videoScenes).map((it) => ({
-      kind: "video", video: it.v, title: titleOf(it.e), quote: pickQuote(it.e.body, 34), at: it.e.at, dur: 7.2
+      kind: "video", video: it.v, title: titleOf(it.e), quote: pickQuote(it.e.body, 34), at: it.e.at, dur: 7.2, topic: `${it.e.title || ""} ${cleanText(it.e.body)}`
     }))
     const story = road.concat(videoScenes).sort((a, b) => a.at - b.at)
     // 额外的四宫格：让没被挑中的照片也露个脸，均匀穿插
@@ -586,13 +624,17 @@
 
     // 字句星河：每一封想你里挑最好的几句（最多 4 句，一句比一句次一点），按写的先后升起来
     let skyLines = []
+    const skyScore = new Map()
     letters.forEach((t) => {
       let rest = t.body
       for (let k = 0; k < 4; k++) {
         const meta = {}
         const line = pickLine(rest, 16, meta)
         if (meta.blocked || meta.score < (k === 0 ? 2 : 2.2)) break
-        if (!/[她他]/.test(line) && !SKY_SKIP.test(line) && !wovenLines.has(line) && !skyLines.includes(line)) skyLines.push(line)
+        if (!/[她他]/.test(line) && !SKY_SKIP.test(line) && !wovenLines.has(line) && !skyLines.includes(line)) {
+          skyLines.push(line)
+          skyScore.set(line, meta.score + (/想你|爱你|永远|谢谢|珍惜/.test(line) ? 2 : 0) - Math.max(0, Array.from(line).length - 16) * 0.2)
+        }
         const cut = String(rest).indexOf(line.replace(/[。！？!?]$/, ""))
         if (cut < 0) break
         rest = String(rest).slice(0, cut) + "。" + String(rest).slice(cut + line.length)
@@ -608,10 +650,22 @@
     const connectors = shuffle(COPY.connectors)
     let ci = 0
     let prevKick = true // 第一幕前面不加
+    const topicUsed = new Set()
     story.forEach((sc) => {
       if (sc.kicker) {
         prevKick = true
         return
+      }
+      // 照片里的内容和某个话题对得上（吃的、礼物、拍照、路上……），衔接语就换成贴着内容的那一句
+      if (!sc.montage && sc.topic && (!prevKick || R() < 0.3) && R() < 0.78) {
+        const hit = COPY.topics.find((row) => row[0].test(sc.topic))
+        const opts = hit ? hit[1].filter((v) => !topicUsed.has(v)) : []
+        if (opts.length) {
+          sc.kicker = pick(opts)
+          topicUsed.add(sc.kicker)
+          prevKick = true
+          return
+        }
       }
       if (!prevKick && !sc.montage && R() < 0.5) {
         sc.kicker = connectors[ci++ % connectors.length]
@@ -619,6 +673,13 @@
         return
       }
       prevKick = false
+    })
+
+    // 没有配字的照片，偶尔补上一句，免得画面冷冷清清
+    const silent = shuffle(COPY.silentLine)
+    let si = 0
+    story.forEach((sc) => {
+      if (!sc.montage && !sc.letter && !sc.quote && !sc.title && R() < 0.55) sc.quote = silent[si++ % silent.length]
     })
 
     // ── 按顺序排成一条连续的时间线（没有章节标题卡，只有一件事接着一件事） ──
@@ -646,9 +707,31 @@
       return Object.assign({ kind: "overlay", lines, cps, dur: linesEnd(lines, cps) + tail, bgs: [] }, extra || {})
     }
 
+    // 文案里可以写 {days} {photos} {videos} {letters} {nextLetter} {chars} {stories} {myline}：
+    // 会换成你实际放进来的东西；某个变量没有的话，用到它的那几句就不会被抽到。
+    const metDays = meetDate ? Math.max(0, Math.floor((dayStart(now) - parseDate(meetDate.date)) / 86400000)) : 0
+    const bestLine = Array.from(skyScore.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6).map((x) => x[0])
+    const vars = {
+      days: metDays > 0 ? String(metDays) : "",
+      photos: allStills.length ? String(allStills.length) : "",
+      videos: videoItems.length ? String(videoItems.length) : "",
+      letters: letters.length ? String(letters.length) : "",
+      nextLetter: letters.length ? String(letters.length + 1) : "",
+      chars: totalChars ? withCommas(totalChars) : "",
+      stories: entries.length ? String(entries.length) : "",
+      myline: bestLine.length ? pick(bestLine).replace(/[。！？!?，,]+$/, "") : ""
+    }
+    const needs = (v) => ((Array.isArray(v) ? v.join("") : String(v)).match(/\{(\w+)\}/g) || []).every((k) => vars[k.slice(1, -1)])
+    const fill = (s) => String(s).replace(/\{(\w+)\}/g, (_, k) => vars[k] || "")
+    const pickCopy = (arr) => {
+      const ok = arr.filter(needs)
+      const v = pick(ok.length ? ok : arr.filter((x) => !/\{/.test(Array.isArray(x) ? x.join("") : x)))
+      return Array.isArray(v) ? v.map(fill) : fill(v)
+    }
+
     // 序幕
     chapter("序", 0.3)
-    const opening = pick(COPY.openings)
+    const opening = pickCopy(COPY.openings)
     add(over(seqLines(opening, { cps: 6.5, gap: 1.0, sizes: ["lg"] }), 2.0, { bgs: fresh(3), fi: 1.6, fo: 1.2 }))
     add(over([
       { text: pick(COPY.title.main), size: "xl", at: 0.8, cps: 4 },
@@ -712,7 +795,7 @@
         dur: 20.5 + titles.length * 0.15, fi: 1.4, fo: 1.2
       }, 0.3)
     }
-    const closing = pick(COPY.closings)
+    const closing = pickCopy(COPY.closings)
     add(over(seqLines(closing, { cps: 7, gap: 0.8, sizes: closing.map((_, i) => (i === closing.length - 1 ? "lgm" : "md")) }), 2.0, { bgs: fresh(4), fi: 1.4, fo: 1.2 }), 0.3)
     const d = new Date(now)
     add(over([
