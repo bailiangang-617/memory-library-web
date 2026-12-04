@@ -622,4 +622,24 @@ body.is-showing #petals { display: none !important; }
 .show-ui .ui-pill.ghost { border-color: rgba(255, 255, 255, 0.28); background: transparent; color: rgba(255, 255, 255, 0.78); }
 @keyframes show-end-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
+/* 录制时：藏起所有控件，只留画面 */
+.show-ui.rec { visibility: hidden; }
+.show-root.is-recording { cursor: none; }
+.show-ui .ui-toast {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: calc(var(--u) * 5);
+  padding: 0.7em 1em;
+  border-radius: calc(var(--u) * 2);
+  background: rgba(10, 5, 16, 0.72);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: calc(var(--u) * 3.2);
+  letter-spacing: 0.08em;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+.show-ui .ui-toast.on { opacity: 1; }
 body.show-export .show-ui { display: none; }

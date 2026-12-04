@@ -159,6 +159,7 @@ async function main() {
   const port = 9400 + Math.floor(Math.random() * 400)
   const profile = path.join(os.tmpdir(), `show-export-${Date.now()}`)
   const flags = ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run", "--hide-scrollbars", "--mute-audio", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "about:blank"]
+  if (opt("flags", false)) flags.splice(flags.length - 1, 0, ...String(opt("flags")).split(",").filter(Boolean).map((f) => "--" + f)) // 调试用：额外的浏览器参数，逗号分隔、不带 --
   if (process.env.HTTPS_PROXY) flags.unshift(`--proxy-server=${process.env.HTTPS_PROXY}`)
   const chrome = spawn(browser, flags, { stdio: "ignore" })
   const cleanup = () => {
@@ -200,7 +201,7 @@ async function main() {
     ws.send(JSON.stringify({ id: i, method, params }))
   })
   const ev = async (expression) => {
-    const r = await send("Runtime.evaluate", { returnByValue: true, awaitPromise: true, expression })
+    const r = await send("Runtime.evaluate", { returnByValue: true, awaitPromise: true, userGesture: true, expression })
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text)
     return r.result ? r.result.value : undefined
   }

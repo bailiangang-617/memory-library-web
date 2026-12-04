@@ -25,7 +25,7 @@
     dateScenes: 3, // 最多放几个纪念日（见面、在一起固定在故事里对应的位置，其余的放中后段）
     catalogTitles: 64, // "全集"里最多同时飘出多少个故事标题
     skipDates: ["分手", "王荣钢"], // 纪念日里标题含这些字的，不放进放映
-    skipEntryIds: ["e_mtwzoocz_oer6x"], // 不想放进放映的"我们"里的照片集 id（现在是「一把雨伞」）；整条都不会出现，也不计入全集
+    skipEntryIds: ["e_mtwzoocz_oer6x", "e_mtx04ry3_191r3"], // 不想放进放映的"我们"里的照片集 id（现在是「一把雨伞」「爱屋及乌」）；整条都不会出现，也不计入全集
     skipLetterIds: [], // 不想放进放映的"想你"条目 id
     coverEntryId: "", // 尾声汇成的那张大图，想指定某一组照片就填它的 id；留空则自动挑合照
     seed: 0, // 0 = 每次随机；填一个数字 = 固定这一种组合
@@ -1795,6 +1795,13 @@
   }
 
   // ───────────────────────── 网页播放器 ─────────────────────────
+  // 能不能在网页里录屏保存：要电脑上的 Chrome / Edge（手机浏览器不行）
+  const RECORD_TYPES = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+  function canRecord() {
+    const md = typeof navigator !== "undefined" && navigator.mediaDevices
+    return !!(md && md.getDisplayMedia && typeof MediaRecorder !== "undefined" && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""))
+  }
+
   function play(options) {
     const snap = options.snapshot
     let tl = build(snap, Object.assign({}, options.cfg, { seed: options.seed || 0 }))
@@ -1830,7 +1837,9 @@
       <div class="ui-end hidden" id="show-end">
         <button type="button" class="ui-pill" data-show="browse">现在，自己慢慢翻</button>
         <button type="button" class="ui-pill ghost" data-show="again">换一种组合，再看一遍</button>
-      </div>`
+        <button type="button" class="ui-pill ghost" data-show="record" id="show-rec-btn">保存成视频</button>
+      </div>
+      <div class="ui-toast" id="show-toast"></div>`
     engine.stage.appendChild(ui)
     const $ = (id) => ui.querySelector(id)
     const chapEl = $("#show-chap")
@@ -1838,6 +1847,8 @@
     const waitEl = $("#show-wait")
     const centerEl = $("#show-center")
     const endEl = $("#show-end")
+    const toastEl = $("#show-toast")
+    if (!canRecord()) $("#show-rec-btn").remove()
 
     let T = tl.duration
     let t = 0
@@ -1903,7 +1914,13 @@
       if (t >= T && !ended) {
         ended = true
         showCtrl(false)
-        endEl.classList.remove("hidden")
+        if (recording) {
+          setTimeout(finishRecord, 1800) // 多录一小会儿，让结尾淡出完整
+          const r = recording
+          setTimeout(() => {
+            if (!r.discard) endEl.classList.remove("hidden")
+          }, 2600)
+        } else endEl.classList.remove("hidden")
         audioSync(false)
       }
     }
@@ -1914,6 +1931,120 @@
       endEl.classList.add("hidden")
       engine.mountWindow(t, LOOK)
       audioSync(true)
+    }
+
+    // ── 保存成视频：在电脑的 Chrome / Edge 里，把"这一页"录下来（实时录，约 5 分钟），结束后自动存成文件 ──
+    let recording = null
+    let toastTimer = 0
+    function toast(text) {
+      toastEl.textContent = text
+      toastEl.classList.add("on")
+      clearTimeout(toastTimer)
+      toastTimer = setTimeout(() => toastEl.classList.remove("on"), 4200)
+    }
+    async function startRecord() {
+      if (recording || !alive) return
+      if (!canRecord()) {
+        toast("这个浏览器录不了，请用电脑上的 Chrome 或 Edge")
+        return
+      }
+      let stream
+      try {
+        // 浏览器会弹出一个选择框：请选"此标签页"，并保持"同时分享标签页音频"勾选
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: 30 },
+          audio: true,
+          preferCurrentTab: true,
+          selfBrowserSurface: "include",
+          surfaceSwitching: "exclude",
+          systemAudio: "exclude"
+        })
+      } catch (e) {
+        toast("已取消，没有开始录制")
+        return
+      }
+      const vt = stream.getVideoTracks()[0]
+      const stop = () => stream.getTracks().forEach((x) => x.stop())
+      let surface = ""
+      try {
+        surface = (vt.getSettings() || {}).displaySurface || ""
+      } catch (e) {}
+      if (surface && surface !== "browser" && !window.__recAnySurface) { // __recAnySurface 仅供自动化测试用
+        stop()
+        toast("请在弹框里选“此标签页”，不要选整个屏幕或窗口")
+        return
+      }
+      // 只录放映画面（裁掉浏览器页面其它部分）
+      try {
+        if (window.RestrictionTarget && vt.restrictTo) await vt.restrictTo(await window.RestrictionTarget.fromElement(engine.stage))
+        else if (window.CropTarget && vt.cropTo) await vt.cropTo(await window.CropTarget.fromElement(engine.stage))
+      } catch (e) {}
+      const mime = RECORD_TYPES.find((m) => MediaRecorder.isTypeSupported(m)) || ""
+      let rec
+      try {
+        rec = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: 8000000, audioBitsPerSecond: 192000 }, mime ? { mimeType: mime } : {}))
+      } catch (e) {
+        stop()
+        toast("这个浏览器录不了，请用电脑上的 Chrome 或 Edge")
+        return
+      }
+      const chunks = []
+      rec.ondataavailable = (e) => {
+        if (e.data && e.data.size) chunks.push(e.data)
+      }
+      const mp4 = /mp4/.test(rec.mimeType || mime)
+      recording = { rec, stream, chunks, mp4, stop, discard: false, hasAudio: stream.getAudioTracks().length > 0 }
+      vt.addEventListener("ended", () => {
+        if (recording && recording.rec === rec) cancelRecord("录制被中断了，已取消")
+      })
+      rec.onstop = () => {
+        const r = recording
+        recording = null
+        stop()
+        ui.classList.remove("rec")
+        host.classList.remove("is-recording")
+        if (!r || r.discard || !chunks.length) return
+        const blob = new Blob(chunks, { type: r.mp4 ? "video/mp4" : "video/webm" })
+        const a = document.createElement("a")
+        a.href = URL.createObjectURL(blob)
+        a.download = `给紫钦-放映.${r.mp4 ? "mp4" : "webm"}`
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+        toast(r.mp4 ? "已保存到下载文件夹：给紫钦-放映.mp4" : "已保存为 webm 格式（这个浏览器还不能直接存 mp4）")
+      }
+      // 从头开始：先把前面几幕加载好，再同时开录、开播
+      ui.classList.add("rec")
+      host.classList.add("is-recording")
+      muted = false
+      ui.querySelector(`[data-show="mute"]`).classList.remove("off")
+      paused = true
+      seek(0)
+      const t0 = Date.now()
+      while (alive && recording && !engine.ready(0, 0.35) && Date.now() - t0 < 25000) {
+        engine.mountWindow(0, LOOK)
+        await new Promise((r) => setTimeout(r, 120))
+      }
+      if (!alive || !recording) return
+      rec.start(1000)
+      await new Promise((r) => setTimeout(r, 400))
+      paused = false
+      buffering = true
+      audioSync(true)
+    }
+    function finishRecord() {
+      if (recording && recording.rec.state !== "inactive") recording.rec.stop()
+    }
+    function cancelRecord(msg) {
+      if (!recording) return
+      recording.discard = true
+      if (recording.rec.state !== "inactive") recording.rec.stop()
+      else recording.stop()
+      recording = null
+      ui.classList.remove("rec")
+      host.classList.remove("is-recording")
+      if (msg) toast(msg)
     }
 
     // 换一种组合：重新抽一遍内容，从头放
@@ -1971,6 +2102,7 @@
     function close(why) {
       if (!alive) return
       alive = false
+      cancelRecord()
       clearTimeout(ctrlTimer)
       cancelAnimationFrame(raf)
       window.removeEventListener("resize", onResize)
@@ -1993,12 +2125,15 @@
       if (e.key === " " || e.key === "Spacebar") {
         e.preventDefault()
         togglePause()
-      } else if (e.key === "Escape") close("exit")
+      } else if (e.key === "Escape") {
+        if (recording) cancelRecord("已取消录制")
+        else close("exit")
+      }
       else if (e.key === "ArrowRight") jump(1)
       else if (e.key === "ArrowLeft") jump(-1)
     }
     function onVis() {
-      if (document.hidden && !paused && !ended) togglePause()
+      if (document.hidden && !paused && !ended && !recording) togglePause()
     }
 
     host.addEventListener("click", (e) => {
@@ -2015,6 +2150,7 @@
       else if (act === "next") { jump(1); bumpCtrl() }
       else if (act === "browse") close("browse")
       else if (act === "again") reshuffle()
+      else if (act === "record") startRecord()
       else if (act === "mute") {
         muted = !muted
         b.classList.toggle("off", muted)
@@ -2034,6 +2170,7 @@
     }
     engine.mountWindow(0, LOOK)
     raf = requestAnimationFrame(frame)
+    if (options.record) startRecord() // 从首页点“保存成视频”进来：在点击手势里直接弹出录制选择框
     return { close, seek, duration: T, get timeline() { return tl } }
   }
 
@@ -2078,7 +2215,7 @@
     return { duration: tl.duration, seed: tl.seed, timeline: tl, seek, size: engine.size, videos, mapVideos }
   }
 
-  const api = { CFG, COPY, build, play, exportMode, pickLine, pickQuote, imagesOf }
+  const api = { CFG, COPY, build, play, exportMode, canRecord, pickLine, pickQuote, imagesOf }
   root.Show = api
   if (typeof module !== "undefined" && module.exports) module.exports = api
 })(typeof window !== "undefined" ? window : globalThis)

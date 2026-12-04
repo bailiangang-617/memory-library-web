@@ -1734,6 +1734,7 @@ function renderDoor() {
           <em>把我们放成一部短片，配上音乐</em>
         </span>
       </button>
+      ${window.Show && Show.canRecord && Show.canRecord() ? `<button class="link quiet rec-link" data-act="record-show" type="button">保存成视频（电脑浏览器）</button>` : ""}
       ${doorHtml("us", "看我们", "第一张照片，到如今")}
     </div>
   `
@@ -3274,7 +3275,7 @@ function showSnapshot() {
 
 let showHandle = null
 
-function startShow() {
+function startShow(opts) {
   if (showHandle) return true
   if (!window.Show) {
     flashNote("放映还没准备好，刷新一下再试")
@@ -3291,6 +3292,7 @@ function startShow() {
   const audio = $("bgm")
   showHandle = window.Show.play({
     snapshot: snap,
+    record: !!(opts && opts.record), // 从首页点“保存成视频”进来：放映开始时直接录制
     seed: Number(new URLSearchParams(location.search).get("seed")) || 0, // 网址加 ?seed=数字 可固定某一种组合，不加则每次随机
     audio,
     muted: sessionStorage.getItem("om_bgm") === "off",
@@ -3566,6 +3568,10 @@ async function onMainClick(event) {
   }
   if (act.dataset.act === "play-show") {
     startShow()
+    return
+  }
+  if (act.dataset.act === "record-show") {
+    startShow({ record: true })
     return
   }
   if (act.dataset.act === "relock") {
