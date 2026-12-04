@@ -16,7 +16,7 @@
     photoScenes: 12, // 主线里"一组照片"的幕数（每幕可能是单张、多张拼贴或相册）
     montages: 3, // 主线里额外穿插几幕"四宫格"，让更多照片露面
     videoScenes: 3, // 主线里最多放几段视频
-    wallCards: 24, // "信的全集"里最多同时摆出多少封信
+    wallCards: 24, // "信的全集"一页摆得下多少封；信再多，多出来的就错开叠在前面的信上面
     letterScenes: 3, // 每次抽几条"想你"的一句话，穿插在后半段（每次随机抽不同的）
     letterPapers: 3, // 另外抽几封"信笺"：把我写的一整段话，在信纸上一个字一个字写出来
     paperChars: 110, // 每封信笺最多多少字
@@ -601,13 +601,23 @@
     })
 
     // 信的全集：每一封都摆出来，一封一封落下，上面写着日期和其中一句
-    const wallList = letters.length > cfg.wallCards
-      ? Array.from({ length: cfg.wallCards }, (_, i) => letters[Math.floor((i * letters.length) / cfg.wallCards)])
-      : letters.slice()
-    const wallRows = Math.max(1, Math.ceil(wallList.length / 3))
+    // 一页摆不下的，不挑着摆，而是全部都摆：多出来的信按先后顺序，错开一点叠在前面那些信上面
+    const wallList = letters.slice()
+    const wallCap = Math.max(3, cfg.wallCards)
+    const wallRows = Math.max(1, Math.ceil(Math.min(wallList.length, wallCap) / 3))
     // 每封信都有标题和一两句话：标题用你起的名字（不合适的换成温和的备用标题），句子挑最像对她说的一小段
     let wallTitleIdx = Math.floor(R() * COPY.wall.titleFallback.length)
     let wallLineIdx = Math.floor(R() * COPY.letterFallback.length)
+    const wallPos = (i) => {
+      const slot = i % wallCap
+      const layer = Math.floor(i / wallCap)
+      const sx = layer ? (layer % 2 ? 1 : -1) * (1.2 + R() * 1.6) : 0 // 叠上去的信往左右错开一点
+      const sy = layer ? (R() - 0.5) * 2.6 : 0
+      return {
+        x: 18 + (slot % 3) * 32 + (R() - 0.5) * 2.4 + sx,
+        y: 25.5 + ((Math.floor(slot / 3) + 0.5) * 73) / wallRows + sy
+      }
+    }
     const wallCards = wallList.map((t, i) => {
       const meta = {}
       let text = pickLine(t.body, 22, meta)
@@ -616,9 +626,8 @@
       const title = titleFits(raw) ? raw : COPY.wall.titleFallback[wallTitleIdx++ % COPY.wall.titleFallback.length]
       return {
         date: cnMonthDay(new Date(t.at)), title, text,
-        x: 18 + (i % 3) * 32 + (R() - 0.5) * 2.4,
-        y: 25.5 + ((Math.floor(i / 3) + 0.5) * 73) / wallRows,
-        r: (R() - 0.5) * 7
+        ...wallPos(i),
+        r: (R() - 0.5) * (i < wallCap ? 7 : 11)
       }
     })
 
@@ -754,7 +763,7 @@
     if (paperScenes.length || skyLines.length >= 5) chapter("写给你的话", 0.6)
     paperScenes.forEach((sc, i) => add(sc, i === 0 ? 0.3 : 0.4))
     if (wallCards.length >= 6) {
-      const step = clamp(6.5 / wallCards.length, 0.16, 0.3)
+      const step = clamp(6.5 / wallCards.length, 0.07, 0.3)
       add({
         kind: "wall", cards: wallCards, rows: wallRows, cardH: clamp((73 * 1.77) / wallRows - 0.7, 9, 20), count: letters.length, step,
         kick: pick(COPY.wall.kick), unit: COPY.wall.unit, sub: pick(COPY.wall.sub), bgs: fresh(2),
