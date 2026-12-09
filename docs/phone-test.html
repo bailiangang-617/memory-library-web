@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>手机能力检测</title>
+<style>
+  body { margin: 0; padding: 16px; font: 15px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #1b1220; color: #f1e8f4; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 14px; color: #b9a9c2; font-size: 13px; }
+  button { display: block; width: 100%; margin: 10px 0 4px; padding: 12px; font-size: 16px; border: 0; border-radius: 10px; background: #8a5a9a; color: #fff; }
+  button:disabled { opacity: .5; }
+  pre { white-space: pre-wrap; word-break: break-all; background: #281a31; border-radius: 10px; padding: 10px; margin: 6px 0 14px; font-size: 13px; }
+  .ok { color: #8fe3a2; } .no { color: #ff9a9a; }
+  a.dl { color: #ffd98f; }
+</style>
+</head>
+<body>
+<h1>手机能力检测</h1>
+<p class="sub">用来判断这部手机能不能把放映保存成视频。结果最后可以点“复制结果”，发给我就行。</p>
+
+<pre id="env">检测中…</pre>
+
+<button id="b1">测试一：能不能录屏（会弹出系统提示）</button>
+<pre id="r1">还没测</pre>
+
+<button id="b2">测试二：视频编码速度（约 10 秒，请保持页面在前台）</button>
+<pre id="r2">还没测</pre>
+
+<button id="b3">测试三：把画布录成文件（3 秒）</button>
+<pre id="r3">还没测</pre>
+
+<button id="copy">复制结果</button>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const mark = (ok) => (ok ? '<span class="ok">支持</span>' : '<span class="no">不支持</span>')
+const log = { ua: navigator.userAgent }
+
+// ── 环境 ──
+;(function () {
+  const rows = []
+  const add = (k, v) => { rows.push(k + '：' + v); log[k] = v }
+  const md = navigator.mediaDevices
+  add('浏览器', navigator.userAgent)
+  add('屏幕尺寸', screen.width + '×' + screen.height + '，像素比 ' + devicePixelRatio)
+  add('getDisplayMedia(录屏)', md && md.getDisplayMedia ? '有' : '没有')
+  add('MediaRecorder', window.MediaRecorder ? '有' : '没有')
+  if (window.MediaRecorder) {
+    const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm;codecs=h264']
+    add('可录格式', types.filter((t) => MediaRecorder.isTypeSupported(t)).join(' | ') || '无')
+  }
+  add('VideoEncoder(WebCodecs)', window.VideoEncoder ? '有' : '没有')
+  add('AudioEncoder(WebCodecs)', window.AudioEncoder ? '有' : '没有')
+  add('canvas.captureStream', HTMLCanvasElement.prototype.captureStream ? '有' : '没有')
+  add('OffscreenCanvas', window.OffscreenCanvas ? '有' : '没有')
+  $('env').textContent = rows.join('\n')
+})()
+
+// ── 测试一：录屏 ──
+$('b1').onclick = async () => {
+  const out = $('r1')
+  out.textContent = '请求中，如果弹出提示请选“允许/开始”…'
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) throw new Error('这个浏览器没有录屏接口')
+    const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
+    const t = s.getVideoTracks()[0]
+    const st = t && t.getSettings ? t.getSettings() : {}
+    s.getTracks().forEach((x) => x.stop())
+    out.textContent = '成功：能录屏。画面大小 ' + (st.width || '?') + '×' + (st.height || '?') + '，类型 ' + (st.displaySurface || '未知')
+    log.test1 = '成功 ' + (st.width || '?') + 'x' + (st.height || '?') + ' ' + (st.displaySurface || '')
+  } catch (e) {
+    out.textContent = '失败：' + (e.name || '') + ' ' + (e.message || e)
+    log.test1 = '失败 ' + (e.name || '') + ' ' + (e.message || e)
+  }
+}
+
+// ── 测试二：WebCodecs 编码速度 ──
+$('b2').onclick = async () => {
+  const out = $('r2')
+  const btn = $('b2')
+  btn.disabled = true
+  try {
+    if (!window.VideoEncoder) throw new Error('没有 VideoEncoder，无法在网页里自己编码视频')
+    const W = 720, H = 1280, N = 120
+    const cfgs = ['avc1.42001f', 'avc1.4d001f', 'avc1.640028']
+    let cfg = null
+    for (const codec of cfgs) {
+      const c = { codec, width: W, height: H, bitrate: 3000000, framerate: 24 }
+      const r = await VideoEncoder.isConfigSupported(c).catch(() => ({ supported: false }))
+      if (r.supported) { cfg = c; break }
+    }
+    if (!cfg) throw new Error('不支持 H.264(avc1) 的 720×1280 编码')
+    const cv = document.createElement('canvas')
+    cv.width = W; cv.height = H
+    const g = cv.getContext('2d')
+    let chunks = 0, bytes = 0, err = null
+    const enc = new VideoEncoder({ output: (c) => { chunks++; bytes += c.byteLength }, error: (e) => { err = e } })
+    enc.configure(cfg)
+    const t0 = performance.now()
+    for (let i = 0; i < N; i++) {
+      const p = i / N
+      const gr = g.createLinearGradient(0, 0, W, H)
+      gr.addColorStop(0, 'hsl(' + (260 + p * 80) + ',40%,18%)')
+      gr.addColorStop(1, 'hsl(' + (320 - p * 60) + ',50%,30%)')
+      g.fillStyle = gr; g.fillRect(0, 0, W, H)
+      g.fillStyle = 'rgba(255,255,255,.9)'; g.font = '64px sans-serif'; g.textAlign = 'center'
+      g.fillText('给紫钦 ' + i, W / 2, H / 2 + Math.sin(p * 6.28) * 120)
+      for (let k = 0; k < 40; k++) { g.beginPath(); g.arc((k * 97 + i * 7) % W, (k * 211 + i * 11) % H, 8 + (k % 5), 0, 6.28); g.fill() }
+      const f = new VideoFrame(cv, { timestamp: Math.round((i * 1e6) / 24) })
+      enc.encode(f, { keyFrame: i % 24 === 0 })
+      f.close()
+      if (enc.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 5))
+      if (err) throw err
+      if (i % 20 === 0) out.textContent = '编码中 ' + i + '/' + N
+    }
+    await enc.flush()
+    const sec = (performance.now() - t0) / 1000
+    const fps = N / sec
+    const msg = '成功：' + cfg.codec + '，' + N + ' 帧用了 ' + sec.toFixed(1) + ' 秒（' + fps.toFixed(1) + ' 帧/秒）。\n按这个速度，4 分 41 秒（约 6700 帧）仅编码就要约 ' + Math.round(6700 / fps / 60) + ' 分钟，还没算每帧生成画面的时间。'
+    out.textContent = msg
+    log.test2 = msg
+  } catch (e) {
+    out.textContent = '失败：' + (e.name || '') + ' ' + (e.message || e)
+    log.test2 = '失败 ' + (e.name || '') + ' ' + (e.message || e)
+  }
+  btn.disabled = false
+}
+
+// ── 测试三：画布录成文件 ──
+$('b3').onclick = async () => {
+  const out = $('r3')
+  try {
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('没有 MediaRecorder 或 captureStream')
+    const cv = document.createElement('canvas')
+    cv.width = 360; cv.height = 640
+    const g = cv.getContext('2d')
+    const stream = cv.captureStream(24)
+    const mime = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t))
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 2000000 } : {})
+    const parts = []
+    rec.ondataavailable = (e) => e.data && e.data.size && parts.push(e.data)
+    const done = new Promise((r) => (rec.onstop = r))
+    rec.start(500)
+    const t0 = performance.now()
+    await new Promise((resolve) => {
+      const draw = () => {
+        const t = (performance.now() - t0) / 1000
+        g.fillStyle = 'hsl(' + (t * 80) + ',50%,30%)'; g.fillRect(0, 0, 360, 640)
+        g.fillStyle = '#fff'; g.font = '40px sans-serif'; g.fillText(t.toFixed(2), 120, 320)
+        if (t < 3) requestAnimationFrame(draw); else resolve()
+      }
+      draw()
+    })
+    rec.stop()
+    await done
+    const blob = new Blob(parts, { type: rec.mimeType || mime || 'video/webm' })
+    const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm'
+    const url = URL.createObjectURL(blob)
+    out.innerHTML = '成功：格式 ' + blob.type + '，大小 ' + (blob.size / 1024).toFixed(0) + ' KB。 <a class="dl" href="' + url + '" download="test.' + ext + '">点这里保存试试</a>'
+    log.test3 = '成功 ' + blob.type + ' ' + blob.size
+  } catch (e) {
+    out.textContent = '失败：' + (e.name || '') + ' ' + (e.message || e)
+    log.test3 = '失败 ' + (e.name || '') + ' ' + (e.message || e)
+  }
+}
+
+$('copy').onclick = async () => {
+  const text = JSON.stringify(log, null, 1)
+  try { await navigator.clipboard.writeText(text); $('copy').textContent = '已复制，粘贴发给我' }
+  catch (e) { prompt('长按全选复制：', text) }
+}
+</script>
+</body>
+</html>
