@@ -1735,7 +1735,7 @@ function renderDoor() {
         </span>
       </button>
       ${window.Show && Show.canRecord && Show.canRecord() ? `<button class="link quiet rec-link" data-act="record-show" type="button">保存成视频（电脑浏览器）</button>` : ""}
-      ${window.SHOW_VIDEO && SHOW_VIDEO.url ? `<a class="link quiet rec-link" data-act="dl-show" href="${escapeHtml(SHOW_VIDEO.url)}" download="${escapeHtml(SHOW_VIDEO.name || "放映.mp4")}">下载放映视频${SHOW_VIDEO.mb ? `（约 ${SHOW_VIDEO.mb} MB）` : ""}</a>` : ""}
+      ${lastShowVersion ? `<a class="link quiet rec-link" data-act="dl-show" href="${escapeHtml(lastShowVersion.url)}" download="${escapeHtml(lastShowVersion.name || "放映.mp4")}">下载刚才看的那一遍${lastShowVersion.mb ? `（约 ${lastShowVersion.mb} MB）` : ""}</a>` : ""}
       ${doorHtml("us", "看我们", "第一张照片，到如今")}
     </div>
   `
@@ -3275,6 +3275,7 @@ function showSnapshot() {
 }
 
 let showHandle = null
+let lastShowVersion = null // 刚看的这一遍如果有提前导出好的视频，这里就是它的下载信息
 
 function startShow(opts) {
   if (showHandle) return true
@@ -3294,6 +3295,8 @@ function startShow(opts) {
   showHandle = window.Show.play({
     snapshot: snap,
     record: !!(opts && opts.record), // 从首页点“保存成视频”进来：放映开始时直接录制
+    pool: (window.SHOW_VIDEO && SHOW_VIDEO.versions) || [], // 提前导出好的几个版本；放映从中抽，看完就能下载同一版
+    onVersion: (v) => { lastShowVersion = v },
     seed: Number(new URLSearchParams(location.search).get("seed")) || 0, // 网址加 ?seed=数字 可固定某一种组合，不加则每次随机
     audio,
     muted: sessionStorage.getItem("om_bgm") === "off",

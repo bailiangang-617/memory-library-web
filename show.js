@@ -25,7 +25,7 @@
     dateScenes: 3, // 最多放几个纪念日（见面、在一起固定在故事里对应的位置，其余的放中后段）
     catalogTitles: 64, // "全集"里最多同时飘出多少个故事标题
     skipDates: ["分手", "王荣钢"], // 纪念日里标题含这些字的，不放进放映
-    skipEntryIds: ["e_mtwzoocz_oer6x", "e_mtx04ry3_191r3"], // 不想放进放映的"我们"里的照片集 id（现在是「一把雨伞」「爱屋及乌」）；整条都不会出现，也不计入全集
+    skipEntryIds: ["e_mtwzoocz_oer6x", "e_mtx04ry3_191r3", "e_mtx07lg6_kq25y"], // 不想放进放映的"我们"里的照片集 id（现在是「一把雨伞」「爱屋及乌」）；整条都不会出现，也不计入全集
     skipLetterIds: [], // 不想放进放映的"想你"条目 id
     coverEntryId: "", // 尾声汇成的那张大图，想指定某一组照片就填它的 id；留空则自动挑合照
     seed: 0, // 0 = 每次随机；填一个数字 = 固定这一种组合
@@ -821,10 +821,36 @@
       s.fi = Math.min(s.fi, s.dur / 2)
       s.fo = Math.min(s.fo, s.dur / 2)
     })
-    return {
+    const out = {
       seed, scenes, chapters, duration, petalKeys,
       counts: { stories: entries.length, photos: allStills.length, videos: videoItems.length, letters: letters.length }
     }
+    out.fp = fingerprint(out)
+    return out
+  }
+
+  // 这一种组合的"指纹"：用到了哪些照片、哪些话、什么顺序。内容一变，指纹就变。
+  // 提前导出的视频带着当时的指纹；网页放映时指纹对得上，才说明"这一遍就是那个视频"。
+  // 天数之类每天会变的文字（开场、日期卡、全集）不参与。
+  function fingerprint(tl) {
+    const key = (i) => (i && i.src ? String(i.src).split("?")[0] : "")
+    const parts = tl.scenes.map((s) => {
+      if (s.kind === "overlay" || s.kind === "catalog" || s.kind === "date") return s.kind
+      if (s.kind === "wall") return "wall" + (s.cards || []).map((c) => `${c.title}${c.text}`).join("")
+      if (s.kind === "sky") return "sky" + (s.lines || []).join("")
+      return [s.kind, s.title || "", s.quote || "", s.kicker || "", key(s.img), (s.imgs || []).map(key).join(","), key(s.video), (s.sents || []).join("")].join("|")
+    })
+    const str = parts.join("\n")
+    let h1 = 0xdeadbeef
+    let h2 = 0x41c6ce57
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i)
+      h1 = Math.imul(h1 ^ c, 2654435761)
+      h2 = Math.imul(h2 ^ c, 1597334677)
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+    return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0")
   }
 
   // 尾声里汇成的那张大图：优先"我们俩"的合照；也可以用 CFG.coverEntryId 手动指定某一组
@@ -1896,7 +1922,33 @@
 
   function play(options) {
     const snap = options.snapshot
-    let tl = build(snap, Object.assign({}, options.cfg, { seed: options.seed || 0 }))
+    // 提前导出好的视频版本 [{seed, fp, url, mb, name}]：放映时只从"内容对得上"的版本里抽，
+    // 这样看完这一遍，就能下载到和它一模一样的 MP4。内容变了（指纹对不上）就不再用它们。
+    const pool = (Array.isArray(options.pool) ? options.pool : []).filter((v) => v && v.seed && v.url && v.fp)
+    const poolOk = new Map()
+    function poolPick(excludeSeed) {
+      const ok = []
+      pool.forEach((v) => {
+        if (!poolOk.has(v.seed)) {
+          let good = false
+          try { good = build(snap, Object.assign({}, options.cfg, { seed: v.seed })).fp === v.fp } catch (e) {}
+          poolOk.set(v.seed, good)
+        }
+        if (poolOk.get(v.seed)) ok.push(v)
+      })
+      const more = ok.filter((v) => v.seed !== excludeSeed)
+      const list = more.length ? more : ok
+      return list.length ? list[Math.floor(Math.random() * list.length)] : null
+    }
+    let version = null
+    let tl
+    if (options.seed) {
+      tl = build(snap, Object.assign({}, options.cfg, { seed: options.seed }))
+      version = pool.find((v) => v.seed === tl.seed && v.fp === tl.fp) || null
+    } else {
+      version = pool.length ? poolPick(0) : null
+      tl = build(snap, Object.assign({}, options.cfg, { seed: version ? version.seed : 0 }))
+    }
     const host = div("show-root")
     document.body.appendChild(host)
     document.body.classList.add("is-showing")
@@ -1930,6 +1982,7 @@
         <button type="button" class="ui-pill" data-show="browse">现在，自己慢慢翻</button>
         <button type="button" class="ui-pill ghost" data-show="again">换一种组合，再看一遍</button>
         <button type="button" class="ui-pill ghost" data-show="record" id="show-rec-btn">保存成视频</button>
+        <a class="ui-pill ghost hidden" id="show-dl" download>下载这一遍</a>
       </div>
       <div class="ui-toast" id="show-toast"></div>`
     engine.stage.appendChild(ui)
@@ -1941,6 +1994,25 @@
     const endEl = $("#show-end")
     const toastEl = $("#show-toast")
     if (!canRecord()) $("#show-rec-btn").remove()
+    const dlEl = $("#show-dl")
+    function setVersion(v) {
+      version = v || null
+      if (version) {
+        dlEl.href = version.url
+        dlEl.setAttribute("download", version.name || "放映.mp4")
+        dlEl.textContent = `下载这一遍${version.mb ? `（约 ${version.mb} MB）` : ""}`
+      }
+      dlEl.classList.toggle("hidden", !version)
+      if (options.onVersion) options.onVersion(version)
+    }
+    dlEl.addEventListener("click", (e) => {
+      // 微信里不能直接下载文件
+      if (/MicroMessenger/i.test(navigator.userAgent || "")) {
+        e.preventDefault()
+        toast("微信里不能直接下载，请点右上角“···”，选“在浏览器打开”")
+      }
+    })
+    setVersion(version)
 
     let T = tl.duration
     let t = 0
@@ -2141,9 +2213,11 @@
 
     // 换一种组合：重新抽一遍内容，从头放
     function reshuffle() {
-      const fresh = Math.floor(Math.random() * 4294967295) || 1
+      const next = pool.length ? poolPick(tl.seed) : null
+      const fresh = next ? next.seed : Math.floor(Math.random() * 4294967295) || 1
       engine.destroy()
       tl = build(snap, Object.assign({}, options.cfg, { seed: fresh }))
+      setVersion(next)
       engine = createEngine(host, tl)
       engine.stage.appendChild(ui)
       T = tl.duration
@@ -2304,10 +2378,10 @@
       })
       return true
     }
-    return { duration: tl.duration, seed: tl.seed, timeline: tl, seek, size: engine.size, videos, mapVideos }
+    return { duration: tl.duration, seed: tl.seed, fp: tl.fp, timeline: tl, seek, size: engine.size, videos, mapVideos }
   }
 
-  const api = { CFG, COPY, build, play, exportMode, canRecord, pickLine, pickQuote, imagesOf }
+  const api = { CFG, COPY, build, play, exportMode, canRecord, pickLine, pickQuote, imagesOf, fingerprint }
   root.Show = api
   if (typeof module !== "undefined" && module.exports) module.exports = api
 })(typeof window !== "undefined" ? window : globalThis)
