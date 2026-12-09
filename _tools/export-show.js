@@ -26,6 +26,7 @@ const opt = (name, def) => {
   return v === undefined || v.startsWith("--") ? true : v
 }
 const FPS = Number(opt("fps", 24))
+const CRF = String(opt("crf", 18)) // 数字越大文件越小、画质越低；给手机下载用 22~24 就够
 const SCALE = Number(opt("scale", 2))
 const FROM = Number(opt("from", 0))
 const TO = opt("to", null)
@@ -233,7 +234,8 @@ async function main() {
   }
   if (!ready) throw new Error("页面没有准备好（可能读不到云端数据，检查网络或代理）")
   const duration = await ev("window.__show.duration")
-  console.log(`放映总长 ${duration.toFixed(1)} 秒`)
+  const FP = await ev("window.__show.fp")
+  console.log(`放映总长 ${duration.toFixed(1)} 秒，组合编号 ${SEED}，指纹 ${FP}`)
 
   if (opt("eval", false)) {
     // 调试用：在页面里执行一段表达式并打印结果
@@ -297,7 +299,7 @@ async function main() {
     const len = end - FROM
     ffArgs.push("-map", "1:a", "-af", `afade=t=in:st=0:d=2.5,afade=t=out:st=${Math.max(0, len - 5).toFixed(2)}:d=5`, "-c:a", "aac", "-b:a", "192k")
   }
-  ffArgs.push("-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-r", String(FPS), "-t", (end - FROM).toFixed(3), "-movflags", "+faststart", OUT)
+  ffArgs.push("-c:v", "libx264", "-preset", "medium", "-crf", CRF, "-pix_fmt", "yuv420p", "-r", String(FPS), "-t", (end - FROM).toFixed(3), "-movflags", "+faststart", OUT)
   const ff = spawn(ffmpegPath(), ffArgs, { stdio: ["pipe", "inherit", "inherit"] })
   const ffDone = new Promise((resolve, reject) => {
     ff.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg 退出码 ${code}`))))
@@ -321,6 +323,8 @@ async function main() {
   }
   ff.stdin.end()
   await ffDone
+  // 旁边留一个说明文件：编号、指纹、大小。发布到云端时靠它把"视频"和"网页上的同一种组合"对上
+  fs.writeFileSync(OUT + ".json", JSON.stringify({ seed: SEED, fp: FP, duration, mb: Math.round(fs.statSync(OUT).size / 1048576), scale: SCALE, crf: CRF, at: new Date().toISOString() }, null, 1))
   console.log(`\n完成：${OUT}`)
   cleanup()
 }

@@ -619,6 +619,8 @@ body.is-showing #petals { display: none !important; }
   font-size: calc(var(--u) * 3.8);
   letter-spacing: 0.18em;
 }
+.show-ui a.ui-pill { display: block; box-sizing: border-box; text-align: center; text-decoration: none; cursor: pointer; }
+.show-ui .ui-end .hidden { display: none; }
 .show-ui .ui-pill.ghost { border-color: rgba(255, 255, 255, 0.28); background: transparent; color: rgba(255, 255, 255, 0.78); }
 @keyframes show-end-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
