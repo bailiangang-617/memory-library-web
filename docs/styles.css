@@ -1185,6 +1185,7 @@ body.has-sheet .track { animation-play-state: paused; }
   border-bottom: 0;
 }
 .sheet-tools { display: flex; gap: 14px; }
+a.link { text-decoration: none; cursor: pointer; display: inline-block; }
 .link.quiet { letter-spacing: 0.2em; opacity: 0.55; }
 .link.quiet:hover { opacity: 1; }
 .danger-link { color: var(--danger); }

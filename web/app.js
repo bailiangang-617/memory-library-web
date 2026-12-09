@@ -1735,6 +1735,7 @@ function renderDoor() {
         </span>
       </button>
       ${window.Show && Show.canRecord && Show.canRecord() ? `<button class="link quiet rec-link" data-act="record-show" type="button">保存成视频（电脑浏览器）</button>` : ""}
+      ${window.SHOW_VIDEO && SHOW_VIDEO.url ? `<a class="link quiet rec-link" data-act="dl-show" href="${escapeHtml(SHOW_VIDEO.url)}" download="${escapeHtml(SHOW_VIDEO.name || "放映.mp4")}">下载放映视频${SHOW_VIDEO.mb ? `（约 ${SHOW_VIDEO.mb} MB）` : ""}</a>` : ""}
       ${doorHtml("us", "看我们", "第一张照片，到如今")}
     </div>
   `
@@ -3568,6 +3569,14 @@ async function onMainClick(event) {
   }
   if (act.dataset.act === "play-show") {
     startShow()
+    return
+  }
+  if (act.dataset.act === "dl-show") {
+    // 微信里不能直接下载文件，提示换浏览器；其它浏览器走链接本身（文件带 attachment 头，会直接开始下载）
+    if (/MicroMessenger/i.test(navigator.userAgent)) {
+      event.preventDefault()
+      alert("微信里不能直接下载。请点右上角“···”，选“在浏览器打开”，再点一次。")
+    }
     return
   }
   if (act.dataset.act === "record-show") {
