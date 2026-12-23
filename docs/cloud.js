@@ -235,6 +235,11 @@ const Cloud = {
     return (data.entries || []).map((row) => this.fromRecord(row))
   },
 
+  async visits() {
+    const data = await this.call("visits")
+    return data.visits || []
+  },
+
   async save(entry) {
     const data = await this.call("save", {
       entry: {

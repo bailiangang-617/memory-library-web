@@ -51,6 +51,46 @@ function header(event, name) {
   return found ? headers[found] : ""
 }
 
+function visitorIp(event) {
+  const xff = String(header(event, "x-forwarded-for") || header(event, "x-real-ip") || header(event, "x-client-ip") || "")
+  const first = xff.split(",")[0].trim()
+  if (first) return first.slice(0, 80)
+  const ctx = event.requestContext || {}
+  const http = ctx.http || ctx.identity || {}
+  return String(http.sourceIp || http.sourceIP || ctx.sourceIp || "").slice(0, 80)
+}
+
+function visitorUa(event) {
+  return String(header(event, "user-agent") || "").slice(0, 240)
+}
+
+let visitsReady = false
+async function ensureVisitsTable() {
+  if (visitsReady) return
+  await runSql(`CREATE TABLE IF NOT EXISTS public.visits (
+    id BIGSERIAL PRIMARY KEY,
+    opened_at BIGINT NOT NULL,
+    who TEXT NOT NULL,
+    ip TEXT,
+    ua TEXT
+  )`)
+  visitsReady = true
+}
+
+async function recordVisit(event, who) {
+  try {
+    await ensureVisitsTable()
+    const ip = visitorIp(event)
+    const ua = visitorUa(event)
+    const now = Date.now()
+    const recent = await runSql(`SELECT id FROM public.visits WHERE who=${lit(who)} AND ip=${lit(ip)} AND opened_at>${lit(now - 30 * 60 * 1000)} LIMIT 1`)
+    if (recent.length) return
+    await runSql(`INSERT INTO public.visits (opened_at, who, ip, ua) VALUES (${lit(now)}, ${lit(who)}, ${lit(ip)}, ${lit(ua)})`)
+  } catch (error) {
+    // 记不上也不挡住翻开
+  }
+}
+
 function lit(value) {
   if (value == null || value === "") return "NULL"
   if (typeof value === "number" && Number.isFinite(value)) return String(Math.trunc(value))
@@ -362,8 +402,23 @@ exports.main = async (event = {}) => {
     }
 
     if (body.action === "list") {
+      await recordVisit(event, canWrite ? "edit" : "view")
       const rows = await runSql("SELECT id, client_id, type, title, body, happened_at, created_at_client, demo, files FROM public.moments ORDER BY happened_at DESC LIMIT 200")
       return ok({ entries: await refreshFiles(rows.map(fromRow)) })
+    }
+
+    if (body.action === "visits") {
+      if (!canWrite) return fail("这本册子只能看", 403)
+      await ensureVisitsTable()
+      const rows = await runSql("SELECT opened_at, who, ip, ua FROM public.visits ORDER BY opened_at DESC LIMIT 80")
+      return ok({
+        visits: rows.map((row) => ({
+          at: Number(row.opened_at || 0),
+          who: row.who || "",
+          ip: row.ip || "",
+          ua: row.ua || ""
+        }))
+      })
     }
 
     if (body.action === "save") {

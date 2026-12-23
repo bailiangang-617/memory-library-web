@@ -1837,6 +1837,28 @@ body.is-tale .film-cap {
   max-height: 220px;
   overflow-y: auto;
 }
+.visit-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.visit-list li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.visit-list li:first-child { border-top: 0; }
+.visit-list b { font-weight: 500; }
+.visit-list span { color: var(--accent); }
+.visit-list em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 12px;
+}
 .recent-item {
   display: flex;
   align-items: center;
