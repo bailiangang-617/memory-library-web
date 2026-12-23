@@ -12,6 +12,7 @@ const KINDS = [
 ]
 const ARCHIVE_ID = "e_site_archive"
 const BODY_MAX = 1500
+const TITLE_MAX = 20
 
 const MONTHS = ["正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"]
 const CN_NUM = ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"]
@@ -43,7 +44,7 @@ const state = {
   editTovouId: "",
   draftToyouTitle: "",
   editComposeId: "",
-  recentShown: 6,
+  recentShown: 4,
   keptFiles: [],
   tale: { book: "", phase: "wall", index: 0, scenes: [] }
 }
@@ -1469,10 +1470,16 @@ function dayMedia(day) {
   return day.entries.flatMap((entry) => mediaFiles(entry).map((file) => ({ entry, file })))
 }
 
+function ownTitle(entry) {
+  if (entry.title && entry.title !== kindLabel(entry.type)) return String(entry.title).trim()
+  return ""
+}
+
 function prettyTitle(entry) {
-  if (entry.title && entry.title !== kindLabel(entry.type)) return entry.title
   const line = String(entry.body || "").split("\n").find((item) => item.trim())
-  return line || ""
+  const text = ownTitle(entry) || (line ? line.trim() : "")
+  if (text.length > TITLE_MAX) return `${text.slice(0, TITLE_MAX)}…`
+  return text
 }
 
 function bindLookSwipe(onStep) {
@@ -1561,12 +1568,12 @@ async function filesFromInput(list, opts = {}) {
 }
 
 function stashForm() {
-  if ($("f-title")) state.draftTitle = $("f-title").value
+  if ($("f-title")) state.draftTitle = $("f-title").value.slice(0, TITLE_MAX)
   if ($("f-when")) state.draftWhen = $("f-when").value || ""
   if ($("t-when")) state.draftWhen = $("t-when").value || ""
   if ($("f-body")) state.draftBody = $("f-body").value || ""
   if ($("t-body")) state.draftBody = $("t-body").value || ""
-  if ($("t-title")) state.draftToyouTitle = $("t-title").value
+  if ($("t-title")) state.draftToyouTitle = $("t-title").value.slice(0, TITLE_MAX)
 }
 
 function clearDraft() {
@@ -1659,10 +1666,10 @@ function draftPreviewHtml(emptyText) {
   </div>`
 }
 
-function render() {
+function render(keepDraft) {
   window.clearInterval(albumWander)
   albumWander = 0
-  stashForm()
+  if (!keepDraft) stashForm()
   applyBackdrop()
   applyBgm()
   const titles = {
@@ -1675,7 +1682,7 @@ function render() {
   }
   if (state.tab === "her") state.tab = "us"
   if (!canWrite() && state.tab === "add") state.tab = "us"
-  $("app")?.classList.toggle("is-book", state.tab !== "add")
+  $("app")?.classList.add("is-book")
   $("app")?.classList.toggle("is-remember", state.tab === "us")
   $("app")?.classList.toggle("is-memo", state.tab === "us" && state.archive === "dates")
   document.body.classList.toggle("is-memo", state.tab === "us" && state.archive === "dates")
@@ -2169,11 +2176,12 @@ function findDay(key) {
 
 function albumWords(entries) {
   const blocks = (entries || []).map((entry) => {
-    const title = prettyTitle(entry)
+    const title = ownTitle(entry)
+    const heading = title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX)}…` : title
     const body = entry.body
-    if (!title && !body) return ""
+    if (!heading && !body) return ""
     return `<section class="sheet-letter">
-      ${title ? `<h3>${escapeHtml(title)}</h3>` : ""}
+      ${heading ? `<h3>${escapeHtml(heading)}</h3>` : ""}
       ${body ? foldedTextHtml(entry.id, body, "sheet-letter-p") : ""}
     </section>`
   }).join("")
@@ -2181,8 +2189,7 @@ function albumWords(entries) {
 }
 
 function editTitleValue(entry) {
-  if (entry.title && entry.title !== kindLabel(entry.type)) return entry.title
-  return ""
+  return ownTitle(entry)
 }
 
 function sheetEditHtml() {
@@ -2194,7 +2201,7 @@ function sheetEditHtml() {
       ${entries.map((entry, i) => `
         <section class="sheet-letter">
           ${entries.length > 1 ? `<p class="sheet-date">第${CN_NUM[i + 1] || (i + 1)}段</p>` : ""}
-          <input class="input" data-edit-title="${entry.id}" placeholder="${titlePlaceholder(entry.type)}" value="${escapeHtml(editTitleValue(entry))}" />
+          <input class="input" data-edit-title="${entry.id}" maxlength="${TITLE_MAX}" placeholder="${titlePlaceholder(entry.type)}" value="${escapeHtml(editTitleValue(entry).slice(0, TITLE_MAX))}" />
           <textarea data-edit-body="${entry.id}" maxlength="${BODY_MAX}" placeholder="${entry.type === "letter" ? "想在信旁边写一句也可以。" : "写给这一组的话，点开会显示在右边。"}">${escapeHtml(entry.body || "")}</textarea>
         </section>
       `).join("")}
@@ -2233,7 +2240,7 @@ async function saveSheetEdit() {
     const titleEl = document.querySelector(`[data-edit-title="${entry.id}"]`)
     const bodyEl = document.querySelector(`[data-edit-body="${entry.id}"]`)
     if (!titleEl) continue
-    const title = titleEl.value.trim()
+    const title = titleEl.value.trim().slice(0, TITLE_MAX)
     await persistEntry({
       ...entry,
       title: title || kindLabel(entry.type),
@@ -2647,8 +2654,6 @@ function toyousDateLabel(entry) {
   return postedAtLabel(entry)
 }
 
-const TOYOU_TITLE_MAX = 20
-
 function renderToyous() {
   const list = toyousEntries()
   const writable = canWrite()
@@ -2657,7 +2662,7 @@ function renderToyous() {
   $("main").innerHTML = `
     <div class="missive-page">
       ${writable ? `<section class="card missive-compose">
-        <input id="t-title" class="input missive-title-input" maxlength="${TOYOU_TITLE_MAX}" placeholder="给这一篇起个小标题（可以不写）" value="${escapeHtml(state.draftToyouTitle || "")}" />
+        <input id="t-title" class="input missive-title-input" maxlength="${TITLE_MAX}" placeholder="给这一篇起个小标题（可以不写）" value="${escapeHtml((state.draftToyouTitle || "").slice(0, TITLE_MAX))}" />
         <textarea id="t-body" maxlength="${BODY_MAX}" placeholder="这一刻想对他说的，想写就写。">${escapeHtml(state.draftBody || "")}</textarea>
         <p id="t-count" class="body-count">${Math.min((state.draftBody || "").length, BODY_MAX)} / ${BODY_MAX}</p>
         ${momentGridHtml()}
@@ -2728,8 +2733,8 @@ function renderAdd() {
     <button class="cover-mark" data-tab="us" type="button">回到我们</button>
     <section class="card form">
       ${editing ? `<p class="muted compose-editing">正在改：${escapeHtml(prettyTitle(editing) || "照片集")}</p>` : ""}
-      <input id="f-title" class="input" placeholder="这一集想叫什么，比如 海边那天下午" value="${escapeHtml(state.draftTitle || "")}" />
-      <textarea id="f-body" maxlength="${BODY_MAX}" placeholder="写给她看的话，点开会在照片旁边。">${escapeHtml(state.draftBody || "")}</textarea>
+      <input id="f-title" class="input compose-title" maxlength="${TITLE_MAX}" placeholder="这一集想叫什么，比如 海边那天下午" value="${escapeHtml((state.draftTitle || "").slice(0, TITLE_MAX))}" />
+      <textarea id="f-body" class="compose-body" maxlength="${BODY_MAX}" placeholder="写给她看的话，点开会在照片旁边。">${escapeHtml(state.draftBody || "")}</textarea>
       <p id="f-count" class="body-count">${Math.min((state.draftBody || "").length, BODY_MAX)} / ${BODY_MAX}</p>
       ${momentGridHtml({ inputId: "f-files", accept: "image/*,video/*" })}
       ${editing ? `<div class="row-btns">
@@ -3637,38 +3642,45 @@ async function onMainClick(event) {
   if (act.dataset.act === "edit-compose") {
     const entry = state.entries.find((item) => item.id === act.dataset.id)
     if (!entry) return
+    const rawTitle = editTitleValue(entry)
+    const overflow = rawTitle.length > TITLE_MAX ? rawTitle.slice(TITLE_MAX).trim() : ""
     clearDraft()
     state.editComposeId = entry.id
-    state.draftTitle = editTitleValue(entry)
-    state.draftBody = entry.body || ""
+    state.draftTitle = rawTitle.slice(0, TITLE_MAX)
+    state.draftBody = overflow && !(entry.body || "").includes(overflow)
+      ? [overflow, entry.body || ""].filter(Boolean).join("\n\n")
+      : (entry.body || "")
     state.keptFiles = mediaFiles(entry).slice(0, 9)
-    render()
+    render(true)
     $("f-title")?.focus()
     $("f-title")?.scrollIntoView({ block: "center", behavior: "smooth" })
     return
   }
   if (act.dataset.act === "cancel-edit-compose") {
     clearDraft()
-    render()
+    render(true)
     return
   }
   if (act.dataset.act === "edit-toyou") {
     const entry = state.entries.find((item) => item.id === act.dataset.id)
     if (!entry) return
-    stashForm()
+    const rawTitle = editTitleValue(entry)
+    const overflow = rawTitle.length > TITLE_MAX ? rawTitle.slice(TITLE_MAX).trim() : ""
     clearDraft()
     state.editTovouId = entry.id
-    state.draftBody = entry.body || ""
-    state.draftToyouTitle = editTitleValue(entry)
+    state.draftToyouTitle = rawTitle.slice(0, TITLE_MAX)
+    state.draftBody = overflow && !(entry.body || "").includes(overflow)
+      ? [overflow, entry.body || ""].filter(Boolean).join("\n\n")
+      : (entry.body || "")
     state.keptFiles = mediaFiles(entry).filter((file) => file.mime.startsWith("image/")).slice(0, 9)
-    render()
+    render(true)
     $("t-title")?.focus()
     $("t-title")?.scrollIntoView({ block: "center", behavior: "smooth" })
     return
   }
   if (act.dataset.act === "cancel-edit-toyou") {
     clearDraft()
-    render()
+    render(true)
     return
   }
   if (act.dataset.act === "remove-kept") {
@@ -3932,7 +3944,7 @@ async function onMainChange(event) {
     const text = await file.text()
     input.value = ""
     state.draftBody = [state.draftBody, text].filter(Boolean).join("\n\n").slice(0, BODY_MAX)
-    if (!state.draftTitle) state.draftTitle = file.name.replace(/\.\w+$/, "")
+    if (!state.draftTitle) state.draftTitle = file.name.replace(/\.\w+$/, "").slice(0, TITLE_MAX)
     render()
     return
   }
@@ -3948,7 +3960,7 @@ async function saveTovou() {
   if (!canWrite()) return
   stashForm()
   const body = (state.draftBody || "").trim().slice(0, BODY_MAX)
-  const title = (state.draftToyouTitle || "").trim().slice(0, TOYOU_TITLE_MAX) || "想你"
+  const title = (state.draftToyouTitle || "").trim().slice(0, TITLE_MAX) || "想你"
   const prev = state.editTovouId ? state.entries.find((item) => item.id === state.editTovouId) : null
   const btn = $("t-save")
   if (btn) {
@@ -3987,7 +3999,7 @@ async function saveTovou() {
     state.archive = "toyou"
     stopTaleTimer()
     state.tale = { book: "us", phase: "wall", index: 0, scenes: [] }
-    render()
+    render(true)
     flashNote(prev ? "已改好" : "已发表")
   } catch (error) {
     alert(error.message || "没能放进想你")
@@ -4001,7 +4013,7 @@ async function saveTovou() {
 async function saveCompose() {
   state.compose = "photo"
   stashForm()
-  const title = (state.draftTitle || "").trim() || "照片集"
+  const title = (state.draftTitle || "").trim().slice(0, TITLE_MAX) || "照片集"
   const body = (state.draftBody || "").trim().slice(0, BODY_MAX)
   const prev = state.editComposeId ? state.entries.find((item) => item.id === state.editComposeId) : null
   const idleLabel = prev ? "改好了" : "放进我们的册子"
@@ -4014,7 +4026,8 @@ async function saveCompose() {
   const added = await filesFromInput(state.draftFiles, { thumbs: true })
   // 改旧的这一组时：留下的、新加的照片放在一起；信件之类的非照片文件原样保留
   const others = prev ? (prev.files || []).filter((file) => !(file.mime.startsWith("image/") || file.mime.startsWith("video/"))) : []
-  const files = prev ? [...others, ...(state.keptFiles || []), ...added] : added
+  const media = [...(state.keptFiles || []), ...added].slice(0, 9)
+  const files = prev ? [...others, ...media] : media
   if (!files.some((file) => file.mime.startsWith("image/") || file.mime.startsWith("video/"))) {
     if (btn) {
       btn.disabled = false
@@ -4042,7 +4055,7 @@ async function saveCompose() {
     await loadAll()
     clearDraft()
     if (prev) {
-      render()
+      render(true)
       flashNote("已改好")
       return
     }
@@ -4051,7 +4064,7 @@ async function saveCompose() {
     state.archive = ""
     stopTaleTimer()
     state.tale = { book: state.tab, phase: "wall", index: 0, scenes: [] }
-    render()
+    render(true)
     if (saved) openEntrySheet(saved.id)
   } catch (error) {
     alert(error.message || "保存失败")
