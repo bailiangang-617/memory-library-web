@@ -1850,6 +1850,19 @@ body.is-tale .film-cap {
   gap: 10px;
 }
 .visit-chips { margin: 0; }
+.visit-dates {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.visit-dates .input {
+  min-height: 36px;
+  padding: 6px 10px;
+}
+.visit-dates span {
+  color: var(--muted);
+  font-size: 12px;
+}
 .visit-sum {
   margin: 0;
   font-size: 12px;

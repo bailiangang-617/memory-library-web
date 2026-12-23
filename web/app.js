@@ -2726,7 +2726,7 @@ function recentComposeHtml() {
 }
 
 let visitCache = []
-let visitFilter = { q: "", who: "" }
+let visitFilter = { q: "", who: "", range: "all", from: "", to: "" }
 
 function visitDevice(ua) {
   const text = String(ua || "")
@@ -2755,11 +2755,15 @@ function visitIsp(isp) {
 function visitPlace(item) {
   const region = String(item.region || "").trim()
   const city = String(item.city || "").trim()
-  if (!region && !city) return "归属未知"
-  if (city === "新加坡" || region === "新加坡") return "新加坡"
-  if (!city || city === region || region.includes(city.replace(/[市区县]$/, ""))) return region
-  if (region.includes(city) || city.includes(region.replace(/[省市]$/, ""))) return region
-  return `${region} · ${city}`
+  let place = ""
+  if (!region && !city) place = "归属未知"
+  else if (city === "新加坡" || region === "新加坡") place = "新加坡"
+  else if (!city || city === region || region.includes(city.replace(/[市区县]$/, ""))) place = region
+  else if (region.includes(city) || city.includes(region.replace(/[省市]$/, ""))) place = region
+  else place = `${region} · ${city}`
+  const mobile = /手机/.test(visitDevice(item.ua)) && /移动|联通|电信|Mobile|Unicom|Telecom/i.test(item.isp || "")
+  if (mobile && place !== "归属未知") return `约${place}`
+  return place
 }
 
 function visitDayLabel(stamp) {
@@ -2771,10 +2775,29 @@ function visitDayLabel(stamp) {
   return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`
 }
 
+function visitRangeStart(range) {
+  const now = new Date()
+  if (range === "today") {
+    now.setHours(0, 0, 0, 0)
+    return now.getTime()
+  }
+  if (range === "3d") return Date.now() - 3 * 24 * 60 * 60 * 1000
+  if (range === "7d") return Date.now() - 7 * 24 * 60 * 60 * 1000
+  return 0
+}
+
 function filteredVisits() {
   const q = visitFilter.q.trim().toLowerCase()
+  const start = visitRangeStart(visitFilter.range)
+  const from = visitFilter.from ? new Date(`${visitFilter.from}T00:00:00`).getTime() : 0
+  const to = visitFilter.to ? new Date(`${visitFilter.to}T23:59:59`).getTime() : 0
   return visitCache.filter((item) => {
+    const at = Number(item.at || 0)
     if (visitFilter.who && item.who !== visitFilter.who) return false
+    if (visitFilter.range === "custom") {
+      if (from && at < from) return false
+      if (to && at > to) return false
+    } else if (start && at < start) return false
     if (!q) return true
     const blob = [item.ip, item.region, item.city, item.isp, visitWhoLabel(item.who), visitDevice(item.ua), visitPlace(item)].join(" ").toLowerCase()
     return blob.includes(q)
@@ -2814,6 +2837,9 @@ function paintVisitList() {
   document.querySelectorAll("[data-visit-who]").forEach((btn) => {
     btn.classList.toggle("on", (btn.dataset.visitWho || "") === visitFilter.who)
   })
+  document.querySelectorAll("[data-visit-range]").forEach((btn) => {
+    btn.classList.toggle("on", (btn.dataset.visitRange || "all") === visitFilter.range)
+  })
 }
 
 async function fillVisitLog() {
@@ -2835,7 +2861,7 @@ function openVisitSheet() {
   if (!canWrite()) return
   const sheet = $("sheet")
   if (!sheet) return
-  visitFilter = { q: "", who: "" }
+  visitFilter = { q: "", who: "", range: "all", from: "", to: "" }
   document.body.classList.add("has-sheet")
   sheet.classList.remove("hidden")
   sheet.innerHTML = `
@@ -2849,7 +2875,18 @@ function openVisitSheet() {
       <div class="sheet-words" id="visit-log">
         <input id="visit-q" class="input" type="search" placeholder="搜省份、城市、IP" autocomplete="off" />
         <div class="quiet-chips visit-chips">
-          <button type="button" class="chip on" data-visit-who="">全部</button>
+          <button type="button" class="chip on" data-visit-range="all">全部时间</button>
+          <button type="button" class="chip" data-visit-range="today">今天</button>
+          <button type="button" class="chip" data-visit-range="3d">近3天</button>
+          <button type="button" class="chip" data-visit-range="7d">近7天</button>
+        </div>
+        <div class="visit-dates">
+          <input id="visit-from" class="input" type="date" />
+          <span>至</span>
+          <input id="visit-to" class="input" type="date" />
+        </div>
+        <div class="quiet-chips visit-chips">
+          <button type="button" class="chip on" data-visit-who="">全部口令</button>
           <button type="button" class="chip" data-visit-who="view">只能看</button>
           <button type="button" class="chip" data-visit-who="edit">能改</button>
         </div>
@@ -2862,6 +2899,14 @@ function openVisitSheet() {
     visitFilter.q = event.target.value || ""
     paintVisitList()
   })
+  const onDate = () => {
+    visitFilter.from = $("visit-from")?.value || ""
+    visitFilter.to = $("visit-to")?.value || ""
+    visitFilter.range = (visitFilter.from || visitFilter.to) ? "custom" : "all"
+    paintVisitList()
+  }
+  $("visit-from")?.addEventListener("change", onDate)
+  $("visit-to")?.addEventListener("change", onDate)
   fillVisitLog()
 }
 
@@ -3573,6 +3618,7 @@ async function unlock() {
     return
   }
   rememberGate(code)
+  pingVisit().catch(() => {})
   // 只读口令（hzq）翻开后直接放映给她看；自己用编辑口令进来则回到封面，按需点"放映"
   const wantShow = new URLSearchParams(location.search).get("show") === "1" || !canWrite()
   if (!wantShow) {
@@ -3584,7 +3630,22 @@ async function unlock() {
   await openShowFast()
 }
 
+async function pingVisit() {
+  if (!window.Cloud || !Cloud.on() || !Cloud.key()) return
+  try { await Cloud.visit() } catch (error) {}
+}
+
 function onSheetClick(event) {
+  const rangeBtn = event.target.closest("[data-visit-range]")
+  if (rangeBtn) {
+    visitFilter.range = rangeBtn.dataset.visitRange || "all"
+    visitFilter.from = ""
+    visitFilter.to = ""
+    if ($("visit-from")) $("visit-from").value = ""
+    if ($("visit-to")) $("visit-to").value = ""
+    paintVisitList()
+    return
+  }
   const whoBtn = event.target.closest("[data-visit-who]")
   if (whoBtn) {
     visitFilter.who = whoBtn.dataset.visitWho || ""
@@ -4406,11 +4467,13 @@ async function boot() {
   if (showAtBoot) {
     $("gate").classList.add("hidden")
     showSplash(true)
+    pingVisit().catch(() => {})
     await openShowFast()
     return
   }
   try {
     await ensureLoaded()
+    if (gateOpen()) await pingVisit()
   } catch (error) {
     if (selftest) {
       document.title = `SELFTEST_FAIL load ${error.message}`

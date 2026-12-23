@@ -127,17 +127,22 @@ function mapVisit(row) {
   }
 }
 
+function isToolUa(ua) {
+  return /curl|wget|python-requests|httpie|postman|okhttp/i.test(String(ua || ""))
+}
+
 async function recordVisit(event, who) {
   try {
     await ensureVisitsTable()
     const ip = visitorIp(event)
     const ua = visitorUa(event)
+    if (isToolUa(ua)) return
     const now = Date.now()
-    const recent = await runSql(`SELECT id FROM public.visits WHERE who=${lit(who)} AND ip=${lit(ip)} AND opened_at>${lit(now - 30 * 60 * 1000)} LIMIT 1`)
+    const recent = await runSql(`SELECT id FROM public.visits WHERE who=${lit(who)} AND ip=${lit(ip)} AND opened_at>${lit(now - 15 * 1000)} LIMIT 1`)
     if (recent.length) return
     const rows = await runSql(`INSERT INTO public.visits (opened_at, who, ip, ua) VALUES (${lit(now)}, ${lit(who)}, ${lit(ip)}, ${lit(ua)}) RETURNING id`)
     const id = rows[0] && rows[0].id
-    saveVisitGeo(id, ip).catch(() => {})
+    await saveVisitGeo(id, ip).catch(() => {})
   } catch (error) {
     // 记不上也不挡住翻开
   }
@@ -454,9 +459,13 @@ exports.main = async (event = {}) => {
     }
 
     if (body.action === "list") {
-      await recordVisit(event, canWrite ? "edit" : "view")
       const rows = await runSql("SELECT id, client_id, type, title, body, happened_at, created_at_client, demo, files FROM public.moments ORDER BY happened_at DESC LIMIT 200")
       return ok({ entries: await refreshFiles(rows.map(fromRow)) })
+    }
+
+    if (body.action === "visit") {
+      await recordVisit(event, canWrite ? "edit" : "view")
+      return ok({})
     }
 
     if (body.action === "visits") {
@@ -465,7 +474,7 @@ exports.main = async (event = {}) => {
       await backfillVisitGeo()
       const q = String(body.q || "").trim().replace(/[%_]/g, "")
       const whoFilter = body.who === "edit" || body.who === "view" ? body.who : ""
-      let sql = "SELECT opened_at, who, ip, ua, region, city, isp FROM public.visits WHERE 1=1"
+      let sql = "SELECT opened_at, who, ip, ua, region, city, isp FROM public.visits WHERE (ua IS NULL OR (ua NOT ILIKE '%curl%' AND ua NOT ILIKE '%python-requests%' AND ua NOT ILIKE '%wget%'))"
       if (whoFilter) sql += ` AND who=${lit(whoFilter)}`
       if (q) {
         const like = lit(`%${q}%`)
