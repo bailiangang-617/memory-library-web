@@ -1702,10 +1702,7 @@ function render(keepDraft) {
   const titleKey = state.tab === "us" && titles[state.archive] ? state.archive : state.tab
   $("page-title").textContent = titles[titleKey][0]
   $("page-sub").textContent = titles[titleKey][1]
-  if (state.tab === "add") {
-    renderAdd()
-    fillVisitLog()
-  }
+  if (state.tab === "add") renderAdd()
   else if (state.tab === "us") renderUs()
   else renderDoor()
   const main = $("main")
@@ -2743,31 +2740,49 @@ function visitWhoLabel(who) {
 
 function visitLogHtml(visits) {
   if (!visits.length) {
-    return `<h3 class="recent-head">翻开记录</h3><p class="muted">加上之后还没有新的翻开。同一网络半小时内只记一次。</p>`
+    return `<p class="muted">还没有新的。</p>`
   }
-  return `<h3 class="recent-head">翻开记录</h3>
-    <ul class="visit-list">${visits.map((item) => `
+  return `<ul class="visit-list">${visits.map((item) => `
       <li>
         <b>${escapeHtml(formatStamp(item.at) || "")}</b>
         <span>${escapeHtml(visitWhoLabel(item.who))}</span>
         <em>${escapeHtml(item.ip || "没有IP")} · ${escapeHtml(visitDevice(item.ua))}</em>
-      </li>`).join("")}</ul>
-    <p class="muted">同一网络、同一口令，半小时内只记一次。只从这次加上之后开始。</p>`
+      </li>`).join("")}</ul>`
 }
 
 async function fillVisitLog() {
   const box = $("visit-log")
   if (!box || !canWrite()) return
   if (!window.Cloud || !Cloud.on()) {
-    box.innerHTML = `<h3 class="recent-head">翻开记录</h3><p class="muted">现在连的不是云端，记不了访问。</p>`
+    box.innerHTML = `<p class="muted">现在连的不是云端。</p>`
     return
   }
   try {
     const visits = await Cloud.visits()
     box.innerHTML = visitLogHtml(visits)
   } catch (error) {
-    box.innerHTML = `<h3 class="recent-head">翻开记录</h3><p class="muted">访问记录暂时读不到。</p>`
+    box.innerHTML = `<p class="muted">暂时读不到。</p>`
   }
+}
+
+function openVisitSheet() {
+  if (!canWrite()) return
+  const sheet = $("sheet")
+  if (!sheet) return
+  document.body.classList.add("has-sheet")
+  sheet.classList.remove("hidden")
+  sheet.innerHTML = `
+    <div class="sheet-card visit-sheet">
+      <div class="sheet-top">
+        <div></div>
+        <div class="sheet-tools">
+          <button class="link quiet" data-act="close-sheet" type="button">合上</button>
+        </div>
+      </div>
+      <div class="sheet-words" id="visit-log"><p class="muted">…</p></div>
+    </div>
+  `
+  fillVisitLog()
 }
 
 function renderAdd() {
@@ -2795,7 +2810,6 @@ function renderAdd() {
         ${backdropEntry() ? `<button class="btn plain" data-act="clear-backdrop" type="button">还原底色</button>` : ""}
       </div>
     </section>
-    ${canWrite() ? `<section class="card form" id="visit-log"><p class="muted">正在读翻开记录…</p></section>` : ""}
     <section class="card form">
       <ul class="bgm-list">
         ${bgmTracks().map((track) => `
@@ -3108,9 +3122,42 @@ function bindEvents() {
       if (event.key === "Enter") unlock()
     })
   }
-  document.querySelector(".tabbar")?.addEventListener("click", (event) => {
+  const tabbar = document.querySelector(".tabbar")
+  let addHoldTimer = 0
+  let addHoldFired = false
+  const clearAddHold = () => {
+    if (addHoldTimer) {
+      window.clearTimeout(addHoldTimer)
+      addHoldTimer = 0
+    }
+  }
+  tabbar?.addEventListener("pointerdown", (event) => {
+    const tab = event.target.closest('[data-tab="add"]')
+    if (!tab || !canWrite()) return
+    addHoldFired = false
+    clearAddHold()
+    addHoldTimer = window.setTimeout(() => {
+      addHoldTimer = 0
+      addHoldFired = true
+      openVisitSheet()
+    }, 900)
+  })
+  tabbar?.addEventListener("pointerup", clearAddHold)
+  tabbar?.addEventListener("pointercancel", clearAddHold)
+  tabbar?.addEventListener("pointerleave", clearAddHold)
+  tabbar?.addEventListener("contextmenu", (event) => {
+    if (!canWrite() || !event.target.closest('[data-tab="add"]')) return
+    event.preventDefault()
+  })
+  tabbar?.addEventListener("click", (event) => {
     const tab = event.target.closest("[data-tab]")
     if (!tab) return
+    if (addHoldFired) {
+      addHoldFired = false
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     switchTab(tab.dataset.tab)
   })
   $("main")?.addEventListener("click", onMainClick)

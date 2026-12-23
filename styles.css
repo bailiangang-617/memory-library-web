@@ -414,6 +414,9 @@ body.has-backdrop .cover-line {
   font-size: 13px;
   font-weight: 500;
   box-shadow: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .app.is-book .tab {
   color: rgba(138, 122, 150, 0.78);
@@ -1837,11 +1840,18 @@ body.is-tale .film-cap {
   max-height: 220px;
   overflow-y: auto;
 }
+.visit-sheet {
+  width: min(420px, 100%);
+  max-height: min(72vh, 560px);
+}
+.visit-sheet .sheet-words {
+  padding: 8px 22px 22px;
+}
 .visit-list {
   list-style: none;
   margin: 0 0 8px;
   padding: 0;
-  max-height: 220px;
+  max-height: min(56vh, 420px);
   overflow-y: auto;
 }
 .visit-list li {
