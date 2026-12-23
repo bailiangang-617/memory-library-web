@@ -3140,7 +3140,7 @@ function bindEvents() {
       addHoldTimer = 0
       addHoldFired = true
       openVisitSheet()
-    }, 900)
+    }, 2000)
   })
   tabbar?.addEventListener("pointerup", clearAddHold)
   tabbar?.addEventListener("pointercancel", clearAddHold)
