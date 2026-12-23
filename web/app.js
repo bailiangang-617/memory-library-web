@@ -2725,43 +2725,109 @@ function recentComposeHtml() {
   </section>`
 }
 
+let visitCache = []
+let visitFilter = { q: "", who: "" }
+
 function visitDevice(ua) {
   const text = String(ua || "")
-  if (/Mobile|Android|iPhone|iPad|iPod/i.test(text)) return "手机"
-  if (/Windows|Macintosh|Linux|CrOS/i.test(text)) return "电脑"
-  return "未知设备"
+  const wechat = /MicroMessenger|WeChat|Weixin/i.test(text)
+  let kind = "未知设备"
+  if (/Phone|Mobile|Android|iPhone|iPad|iPod|OpenHarmony/i.test(text)) kind = "手机"
+  else if (/Windows|Macintosh|Linux|CrOS/i.test(text)) kind = "电脑"
+  if (wechat) kind += " · 微信"
+  return kind
 }
 
 function visitWhoLabel(who) {
-  if (who === "edit") return "能改的口令"
-  if (who === "view") return "只能看的口令"
-  return "未知口令"
+  if (who === "edit") return "能改"
+  if (who === "view") return "只能看"
+  return "未知"
+}
+
+function visitIsp(isp) {
+  const text = String(isp || "")
+  if (/移动|Mobile/i.test(text)) return "中国移动"
+  if (/联通|Unicom/i.test(text)) return "中国联通"
+  if (/电信|Telecom/i.test(text)) return "中国电信"
+  return text
+}
+
+function visitPlace(item) {
+  const region = String(item.region || "").trim()
+  const city = String(item.city || "").trim()
+  if (!region && !city) return "归属未知"
+  if (city === "新加坡" || region === "新加坡") return "新加坡"
+  if (!city || city === region || region.includes(city.replace(/[市区县]$/, ""))) return region
+  if (region.includes(city) || city.includes(region.replace(/[省市]$/, ""))) return region
+  return `${region} · ${city}`
+}
+
+function visitDayLabel(stamp) {
+  const date = new Date(Number(stamp || 0))
+  if (!stamp || Number.isNaN(date.getTime())) return ""
+  const now = new Date()
+  if (date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()) return "今天"
+  if (date.getFullYear() === now.getFullYear()) return `${date.getMonth() + 1}月${date.getDate()}日`
+  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`
+}
+
+function filteredVisits() {
+  const q = visitFilter.q.trim().toLowerCase()
+  return visitCache.filter((item) => {
+    if (visitFilter.who && item.who !== visitFilter.who) return false
+    if (!q) return true
+    const blob = [item.ip, item.region, item.city, item.isp, visitWhoLabel(item.who), visitDevice(item.ua), visitPlace(item)].join(" ").toLowerCase()
+    return blob.includes(q)
+  })
 }
 
 function visitLogHtml(visits) {
-  if (!visits.length) {
-    return `<p class="muted">还没有新的。</p>`
-  }
-  return `<ul class="visit-list">${visits.map((item) => `
-      <li>
+  if (!visits.length) return `<p class="muted">没有符合的记录。</p>`
+  let lastDay = ""
+  const rows = []
+  visits.forEach((item) => {
+    const day = visitDayLabel(item.at)
+    if (day && day !== lastDay) {
+      rows.push(`<li class="visit-day">${escapeHtml(day)}</li>`)
+      lastDay = day
+    }
+    const isp = visitIsp(item.isp)
+    rows.push(`<li class="visit-row is-${escapeHtml(item.who || "unknown")}">
+      <div class="visit-row-top">
         <b>${escapeHtml(formatStamp(item.at) || "")}</b>
-        <span>${escapeHtml(visitWhoLabel(item.who))}</span>
-        <em>${escapeHtml(item.ip || "没有IP")} · ${escapeHtml(visitDevice(item.ua))}</em>
-      </li>`).join("")}</ul>`
+        <span class="visit-who">${escapeHtml(visitWhoLabel(item.who))}</span>
+      </div>
+      <em class="visit-place">${escapeHtml(visitPlace(item))}${isp ? ` · ${escapeHtml(isp)}` : ""}</em>
+      <em>${escapeHtml(item.ip || "没有IP")} · ${escapeHtml(visitDevice(item.ua))}</em>
+    </li>`)
+  })
+  return `<ul class="visit-list">${rows.join("")}</ul>`
+}
+
+function paintVisitList() {
+  const list = $("visit-list")
+  const sum = $("visit-sum")
+  const visits = filteredVisits()
+  const ips = new Set(visits.map((item) => item.ip).filter(Boolean))
+  if (sum) sum.textContent = visits.length ? `${visits.length} 次 · ${ips.size} 个网络` : "没有符合的记录"
+  if (list) list.innerHTML = visitLogHtml(visits)
+  document.querySelectorAll("[data-visit-who]").forEach((btn) => {
+    btn.classList.toggle("on", (btn.dataset.visitWho || "") === visitFilter.who)
+  })
 }
 
 async function fillVisitLog() {
   const box = $("visit-log")
   if (!box || !canWrite()) return
   if (!window.Cloud || !Cloud.on()) {
-    box.innerHTML = `<p class="muted">现在连的不是云端。</p>`
+    if ($("visit-list")) $("visit-list").innerHTML = `<p class="muted">现在连的不是云端。</p>`
     return
   }
   try {
-    const visits = await Cloud.visits()
-    box.innerHTML = visitLogHtml(visits)
+    visitCache = await Cloud.visits()
+    paintVisitList()
   } catch (error) {
-    box.innerHTML = `<p class="muted">暂时读不到。</p>`
+    if ($("visit-list")) $("visit-list").innerHTML = `<p class="muted">暂时读不到。</p>`
   }
 }
 
@@ -2769,6 +2835,7 @@ function openVisitSheet() {
   if (!canWrite()) return
   const sheet = $("sheet")
   if (!sheet) return
+  visitFilter = { q: "", who: "" }
   document.body.classList.add("has-sheet")
   sheet.classList.remove("hidden")
   sheet.innerHTML = `
@@ -2779,9 +2846,22 @@ function openVisitSheet() {
           <button class="link quiet" data-act="close-sheet" type="button">合上</button>
         </div>
       </div>
-      <div class="sheet-words" id="visit-log"><p class="muted">…</p></div>
+      <div class="sheet-words" id="visit-log">
+        <input id="visit-q" class="input" type="search" placeholder="搜省份、城市、IP" autocomplete="off" />
+        <div class="quiet-chips visit-chips">
+          <button type="button" class="chip on" data-visit-who="">全部</button>
+          <button type="button" class="chip" data-visit-who="view">只能看</button>
+          <button type="button" class="chip" data-visit-who="edit">能改</button>
+        </div>
+        <p id="visit-sum" class="visit-sum muted"></p>
+        <div id="visit-list"><p class="muted">…</p></div>
+      </div>
     </div>
   `
+  $("visit-q")?.addEventListener("input", (event) => {
+    visitFilter.q = event.target.value || ""
+    paintVisitList()
+  })
   fillVisitLog()
 }
 
@@ -3505,6 +3585,12 @@ async function unlock() {
 }
 
 function onSheetClick(event) {
+  const whoBtn = event.target.closest("[data-visit-who]")
+  if (whoBtn) {
+    visitFilter.who = whoBtn.dataset.visitWho || ""
+    paintVisitList()
+    return
+  }
   if (applyFoldToggle(event)) return
   if (event.target.closest("[data-act='close-peek']") || event.target.id === "peek") {
     closePeek()

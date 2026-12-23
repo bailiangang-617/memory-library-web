@@ -72,9 +72,59 @@ async function ensureVisitsTable() {
     opened_at BIGINT NOT NULL,
     who TEXT NOT NULL,
     ip TEXT,
-    ua TEXT
+    ua TEXT,
+    region TEXT,
+    city TEXT,
+    isp TEXT
   )`)
+  try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS region TEXT") } catch (error) {}
+  try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS city TEXT") } catch (error) {}
+  try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS isp TEXT") } catch (error) {}
   visitsReady = true
+}
+
+async function lookupGeo(ip) {
+  const addr = String(ip || "").trim()
+  if (!addr || addr === "127.0.0.1" || addr.startsWith("192.168.") || addr.startsWith("10.")) return null
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 2500)
+  try {
+    const res = await fetch(`http://ip-api.com/json/${encodeURIComponent(addr)}?lang=zh-CN&fields=status,country,regionName,city,isp`, { signal: ctrl.signal })
+    const data = await res.json()
+    if (!data || data.status !== "success") return null
+    return {
+      region: String(data.regionName || data.country || "").slice(0, 40),
+      city: String(data.city || "").slice(0, 40),
+      isp: String(data.isp || "").slice(0, 80)
+    }
+  } catch (error) {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function saveVisitGeo(id, ip) {
+  const geo = await lookupGeo(ip)
+  if (!geo || !id) return
+  await runSql(`UPDATE public.visits SET region=${lit(geo.region)}, city=${lit(geo.city)}, isp=${lit(geo.isp)} WHERE id=${lit(Number(id))}`)
+}
+
+async function backfillVisitGeo() {
+  const rows = await runSql(`SELECT id, ip FROM public.visits WHERE ip IS NOT NULL AND ip<>'' AND (region IS NULL OR region='') ORDER BY opened_at DESC LIMIT 8`)
+  await Promise.all(rows.map((row) => saveVisitGeo(row.id, row.ip).catch(() => {})))
+}
+
+function mapVisit(row) {
+  return {
+    at: Number(row.opened_at || 0),
+    who: row.who || "",
+    ip: row.ip || "",
+    ua: row.ua || "",
+    region: row.region || "",
+    city: row.city || "",
+    isp: row.isp || ""
+  }
 }
 
 async function recordVisit(event, who) {
@@ -85,7 +135,9 @@ async function recordVisit(event, who) {
     const now = Date.now()
     const recent = await runSql(`SELECT id FROM public.visits WHERE who=${lit(who)} AND ip=${lit(ip)} AND opened_at>${lit(now - 30 * 60 * 1000)} LIMIT 1`)
     if (recent.length) return
-    await runSql(`INSERT INTO public.visits (opened_at, who, ip, ua) VALUES (${lit(now)}, ${lit(who)}, ${lit(ip)}, ${lit(ua)})`)
+    const rows = await runSql(`INSERT INTO public.visits (opened_at, who, ip, ua) VALUES (${lit(now)}, ${lit(who)}, ${lit(ip)}, ${lit(ua)}) RETURNING id`)
+    const id = rows[0] && rows[0].id
+    saveVisitGeo(id, ip).catch(() => {})
   } catch (error) {
     // 记不上也不挡住翻开
   }
@@ -410,15 +462,18 @@ exports.main = async (event = {}) => {
     if (body.action === "visits") {
       if (!canWrite) return fail("这本册子只能看", 403)
       await ensureVisitsTable()
-      const rows = await runSql("SELECT opened_at, who, ip, ua FROM public.visits ORDER BY opened_at DESC LIMIT 80")
-      return ok({
-        visits: rows.map((row) => ({
-          at: Number(row.opened_at || 0),
-          who: row.who || "",
-          ip: row.ip || "",
-          ua: row.ua || ""
-        }))
-      })
+      await backfillVisitGeo()
+      const q = String(body.q || "").trim().replace(/[%_]/g, "")
+      const whoFilter = body.who === "edit" || body.who === "view" ? body.who : ""
+      let sql = "SELECT opened_at, who, ip, ua, region, city, isp FROM public.visits WHERE 1=1"
+      if (whoFilter) sql += ` AND who=${lit(whoFilter)}`
+      if (q) {
+        const like = lit(`%${q}%`)
+        sql += ` AND (ip ILIKE ${like} OR region ILIKE ${like} OR city ILIKE ${like} OR isp ILIKE ${like} OR ua ILIKE ${like})`
+      }
+      sql += " ORDER BY opened_at DESC LIMIT 200"
+      const rows = await runSql(sql)
+      return ok({ visits: rows.map(mapVisit) })
     }
 
     if (body.action === "save") {
