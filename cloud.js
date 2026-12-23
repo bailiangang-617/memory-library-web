@@ -14,9 +14,9 @@ const Cloud = {
   },
 
   async call(action, payload) {
-    const write = action !== "list"
+    const open = action === "list" || action === "visit"
     const key = this.key()
-    if (write && key !== "heziqing") {
+    if (!open && key !== "heziqing") {
       throw new Error("这本册子只能看")
     }
     const sendKey = key || "hzq"
@@ -233,6 +233,11 @@ const Cloud = {
   async list() {
     const data = await this.call("list")
     return (data.entries || []).map((row) => this.fromRecord(row))
+  },
+
+  async visit() {
+    if (!this.key()) return
+    await this.call("visit")
   },
 
   async visits() {
