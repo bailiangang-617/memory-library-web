@@ -80,6 +80,7 @@ async function ensureVisitsTable() {
   try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS region TEXT") } catch (error) {}
   try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS city TEXT") } catch (error) {}
   try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS isp TEXT") } catch (error) {}
+  try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS device TEXT") } catch (error) {}
   visitsReady = true
 }
 
@@ -186,6 +187,51 @@ async function backfillVisitGeo() {
   await Promise.all(rows.map((row) => saveVisitGeo(row.id, row.ip).catch(() => {})))
 }
 
+function readDeviceHint(body) {
+  const hint = body && body.device && typeof body.device === "object" ? body.device : {}
+  const screen = String(hint.screen || "").replace(/[^0-9x×]/gi, "").slice(0, 20)
+  return {
+    platform: String(hint.platform || "").slice(0, 40),
+    mobile: !!hint.mobile,
+    screen: /^\d{2,5}[x×]\d{2,5}$/i.test(screen) ? screen : ""
+  }
+}
+
+function describeDevice(ua, hint) {
+  const text = String(ua || "")
+  const extra = hint && typeof hint === "object" ? hint : {}
+  const wechat = /MicroMessenger|WeChat|Weixin/i.test(text)
+  const harmony = text.match(/OpenHarmony[/\s]?([\d.]+)?/i) || text.match(/HarmonyOS[/\s]?([\d.]+)?/i)
+  let kind = "未知设备"
+  if (/iPhone/i.test(text)) {
+    const ios = text.match(/OS (\d+)[_.]/)
+    kind = ios ? `iPhone · iOS ${ios[1]}` : "iPhone"
+  } else if (/iPad/i.test(text)) {
+    kind = "iPad"
+  } else if (harmony) {
+    kind = harmony[1] ? `鸿蒙 ${String(harmony[1]).split(".")[0]} 手机` : "鸿蒙手机"
+  } else if (/Android/i.test(text)) {
+    const ver = text.match(/Android[\s/]?([\d.]+)/i)
+    kind = ver ? `安卓 ${String(ver[1]).split(".")[0]} 手机` : "安卓手机"
+  } else if (/Windows/i.test(text)) {
+    kind = "Windows 电脑"
+  } else if (/Macintosh|Mac OS X/i.test(text)) {
+    kind = "Mac"
+  } else if (/CrOS/i.test(text)) {
+    kind = "Chromebook"
+  } else if (/Linux/i.test(text) && /Mobile|Phone/i.test(text)) {
+    kind = "手机"
+  } else if (/Linux/i.test(text) || /Win|Mac|platform/i.test(extra.platform || "")) {
+    kind = extra.mobile ? "手机" : "电脑"
+  } else if (/Phone|Mobile/i.test(text) || extra.mobile) {
+    kind = "手机"
+  }
+  const parts = [kind]
+  if (wechat) parts.push("微信")
+  if (extra.screen) parts.push(String(extra.screen).replace(/x/i, "×"))
+  return parts.join(" · ").slice(0, 80)
+}
+
 function mapVisit(row) {
   return {
     at: Number(row.opened_at || 0),
@@ -194,7 +240,8 @@ function mapVisit(row) {
     ua: row.ua || "",
     region: row.region || "",
     city: row.city || "",
-    isp: row.isp || ""
+    isp: row.isp || "",
+    device: row.device || describeDevice(row.ua)
   }
 }
 
@@ -202,7 +249,7 @@ function isToolUa(ua) {
   return /curl|wget|python-requests|httpie|postman|okhttp/i.test(String(ua || ""))
 }
 
-async function recordVisit(event, who) {
+async function recordVisit(event, who, body) {
   try {
     await ensureVisitsTable()
     const ip = visitorIp(event)
@@ -211,7 +258,8 @@ async function recordVisit(event, who) {
     const now = Date.now()
     const recent = await runSql(`SELECT id FROM public.visits WHERE who=${lit(who)} AND ip=${lit(ip)} AND opened_at>${lit(now - 15 * 1000)} LIMIT 1`)
     if (recent.length) return
-    const rows = await runSql(`INSERT INTO public.visits (opened_at, who, ip, ua) VALUES (${lit(now)}, ${lit(who)}, ${lit(ip)}, ${lit(ua)}) RETURNING id`)
+    const device = describeDevice(ua, readDeviceHint(body))
+    const rows = await runSql(`INSERT INTO public.visits (opened_at, who, ip, ua, device) VALUES (${lit(now)}, ${lit(who)}, ${lit(ip)}, ${lit(ua)}, ${lit(device)}) RETURNING id`)
     const id = rows[0] && rows[0].id
     await saveVisitGeo(id, ip).catch(() => {})
   } catch (error) {
@@ -535,7 +583,7 @@ exports.main = async (event = {}) => {
     }
 
     if (body.action === "visit") {
-      await recordVisit(event, canWrite ? "edit" : "view")
+      await recordVisit(event, canWrite ? "edit" : "view", body)
       return ok({})
     }
 
@@ -545,11 +593,11 @@ exports.main = async (event = {}) => {
       await backfillVisitGeo()
       const q = String(body.q || "").trim().replace(/[%_]/g, "")
       const whoFilter = body.who === "edit" || body.who === "view" ? body.who : ""
-      let sql = "SELECT opened_at, who, ip, ua, region, city, isp FROM public.visits WHERE (ua IS NULL OR (ua NOT ILIKE '%curl%' AND ua NOT ILIKE '%python-requests%' AND ua NOT ILIKE '%wget%'))"
+      let sql = "SELECT opened_at, who, ip, ua, region, city, isp, device FROM public.visits WHERE (ua IS NULL OR (ua NOT ILIKE '%curl%' AND ua NOT ILIKE '%python-requests%' AND ua NOT ILIKE '%wget%'))"
       if (whoFilter) sql += ` AND who=${lit(whoFilter)}`
       if (q) {
         const like = lit(`%${q}%`)
-        sql += ` AND (ip ILIKE ${like} OR region ILIKE ${like} OR city ILIKE ${like} OR isp ILIKE ${like} OR ua ILIKE ${like})`
+        sql += ` AND (ip ILIKE ${like} OR region ILIKE ${like} OR city ILIKE ${like} OR isp ILIKE ${like} OR ua ILIKE ${like} OR device ILIKE ${like})`
       }
       sql += " ORDER BY opened_at DESC LIMIT 200"
       const rows = await runSql(sql)

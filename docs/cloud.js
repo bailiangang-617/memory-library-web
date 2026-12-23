@@ -235,9 +235,9 @@ const Cloud = {
     return (data.entries || []).map((row) => this.fromRecord(row))
   },
 
-  async visit() {
+  async visit(payload) {
     if (!this.key()) return
-    await this.call("visit")
+    await this.call("visit", payload || {})
   },
 
   async visits() {
