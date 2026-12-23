@@ -2746,6 +2746,8 @@ function visitWhoLabel(who) {
 
 function visitIsp(isp) {
   const text = String(isp || "")
+  const local = text.match(/(上海|广东|浙江|江苏|北京|重庆|四川|湖北|湖南|河南|山东|福建|安徽|江西|广西|云南|贵州|海南|辽宁|吉林|黑龙江|山西|陕西|甘肃|青海|宁夏|西藏|新疆|内蒙古|天津|河北)(移动|联通|电信)/)
+  if (local) return local[0]
   if (/移动|Mobile/i.test(text)) return "中国移动"
   if (/联通|Unicom/i.test(text)) return "中国联通"
   if (/电信|Telecom/i.test(text)) return "中国电信"

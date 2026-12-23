@@ -83,19 +83,82 @@ async function ensureVisitsTable() {
   visitsReady = true
 }
 
+function provinceFromAsn(as, asname, org) {
+  const text = [as, asname, org].join(" ")
+  const rules = [
+    [/shanghai|上海/i, "上海"],
+    [/guangdong|广东/i, "广东"],
+    [/zhejiang|浙江/i, "浙江"],
+    [/jiangsu|江苏/i, "江苏"],
+    [/sichuan|四川/i, "四川"],
+    [/chongqing|重庆/i, "重庆"],
+    [/beijing|北京/i, "北京"],
+    [/tianjin|天津/i, "天津"],
+    [/hubei|湖北/i, "湖北"],
+    [/hunan|湖南/i, "湖南"],
+    [/henan|河南/i, "河南"],
+    [/hebei|河北/i, "河北"],
+    [/shandong|山东/i, "山东"],
+    [/shanxi|山西/i, "山西"],
+    [/shaanxi|陕西/i, "陕西"],
+    [/anhui|安徽/i, "安徽"],
+    [/fujian|福建/i, "福建"],
+    [/jiangxi|江西/i, "江西"],
+    [/liaoning|辽宁/i, "辽宁"],
+    [/jilin|吉林/i, "吉林"],
+    [/heilongjiang|黑龙江/i, "黑龙江"],
+    [/yunnan|云南/i, "云南"],
+    [/guizhou|贵州/i, "贵州"],
+    [/guangxi|广西/i, "广西"],
+    [/hainan|海南/i, "海南"],
+    [/gansu|甘肃/i, "甘肃"],
+    [/qinghai|青海/i, "青海"],
+    [/ningxia|宁夏/i, "宁夏"],
+    [/xizang|tibet|西藏/i, "西藏"],
+    [/xinjiang|新疆/i, "新疆"],
+    [/neimeng|inner mongolia|内蒙古/i, "内蒙古"]
+  ]
+  for (const [pattern, name] of rules) {
+    if (pattern.test(text)) return name
+  }
+  return ""
+}
+
+function carrierFromAsn(as, asname, org, isp) {
+  const text = [as, asname, org, isp].join(" ")
+  const province = provinceFromAsn(as, asname, org)
+  let brand = ""
+  if (/移动|Mobile/i.test(text)) brand = "移动"
+  else if (/联通|Unicom/i.test(text)) brand = "联通"
+  else if (/电信|Telecom/i.test(text)) brand = "电信"
+  if (province && brand) return `${province}${brand}`
+  if (brand) return `中国${brand}`
+  return String(isp || org || asname || "").slice(0, 80)
+}
+
 async function lookupGeo(ip) {
   const addr = String(ip || "").trim()
   if (!addr || addr === "127.0.0.1" || addr.startsWith("192.168.") || addr.startsWith("10.")) return null
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 2500)
   try {
-    const res = await fetch(`http://ip-api.com/json/${encodeURIComponent(addr)}?lang=zh-CN&fields=status,country,regionName,city,isp`, { signal: ctrl.signal })
+    const res = await fetch(`http://ip-api.com/json/${encodeURIComponent(addr)}?lang=zh-CN&fields=status,country,regionName,city,isp,org,as,asname,mobile`, { signal: ctrl.signal })
     const data = await res.json()
     if (!data || data.status !== "success") return null
+    const asnPlace = provinceFromAsn(data.as, data.asname, data.org)
+    let region = String(data.regionName || data.country || "").slice(0, 40)
+    let city = String(data.city || "").slice(0, 40)
+    // 城市库常把移动出口标成北京；省级公司 ASN 更接近真实网段
+    if (asnPlace && region && asnPlace !== region.replace(/[省市]$/, "") && asnPlace !== region) {
+      region = asnPlace
+      city = asnPlace
+    } else if (asnPlace && !region) {
+      region = asnPlace
+    }
     return {
-      region: String(data.regionName || data.country || "").slice(0, 40),
-      city: String(data.city || "").slice(0, 40),
-      isp: String(data.isp || "").slice(0, 80)
+      region,
+      city,
+      isp: carrierFromAsn(data.as, data.asname, data.org, data.isp)
     }
   } catch (error) {
     return null
@@ -111,7 +174,15 @@ async function saveVisitGeo(id, ip) {
 }
 
 async function backfillVisitGeo() {
-  const rows = await runSql(`SELECT id, ip FROM public.visits WHERE ip IS NOT NULL AND ip<>'' AND (region IS NULL OR region='') ORDER BY opened_at DESC LIMIT 8`)
+  const empty = await runSql(`SELECT id, ip FROM public.visits WHERE ip IS NOT NULL AND ip<>'' AND (region IS NULL OR region='') ORDER BY opened_at DESC LIMIT 8`)
+  const suspect = await runSql(`SELECT id, ip FROM public.visits WHERE ip IS NOT NULL AND ip<>'' AND region ILIKE '%北京%' AND isp ILIKE '%Mobile%' ORDER BY opened_at DESC LIMIT 8`)
+  const seen = new Set()
+  const rows = []
+  for (const row of empty.concat(suspect)) {
+    if (seen.has(row.id)) continue
+    seen.add(row.id)
+    rows.push(row)
+  }
   await Promise.all(rows.map((row) => saveVisitGeo(row.id, row.ip).catch(() => {})))
 }
 
