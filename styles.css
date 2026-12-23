@@ -1907,6 +1907,11 @@ body.is-tale .film-cap {
   font-size: 12px;
   letter-spacing: 0.08em;
 }
+.visit-device {
+  color: var(--ink, #3b2d45);
+  font-weight: 500;
+  font-size: 13px;
+}
 .visit-place {
   color: var(--ink, #3b2d45);
   font-style: normal;

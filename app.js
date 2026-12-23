@@ -2728,14 +2728,48 @@ function recentComposeHtml() {
 let visitCache = []
 let visitFilter = { q: "", who: "", range: "all", from: "", to: "" }
 
-function visitDevice(ua) {
+function visitDeviceHint() {
+  const ua = navigator.userAgent || ""
+  const data = navigator.userAgentData || {}
+  const width = Number(window.screen && window.screen.width) || 0
+  const height = Number(window.screen && window.screen.height) || 0
+  return {
+    platform: String(data.platform || navigator.platform || "").slice(0, 40),
+    mobile: !!(data.mobile || /Phone|Mobile|Android|iPhone|iPad|OpenHarmony|HarmonyOS/i.test(ua)),
+    screen: width && height ? `${width}x${height}` : ""
+  }
+}
+
+function visitDevice(ua, stored) {
+  if (stored) return String(stored)
   const text = String(ua || "")
   const wechat = /MicroMessenger|WeChat|Weixin/i.test(text)
+  const harmony = text.match(/OpenHarmony[/\s]?([\d.]+)?/i) || text.match(/HarmonyOS[/\s]?([\d.]+)?/i)
   let kind = "未知设备"
-  if (/Phone|Mobile|Android|iPhone|iPad|iPod|OpenHarmony/i.test(text)) kind = "手机"
-  else if (/Windows|Macintosh|Linux|CrOS/i.test(text)) kind = "电脑"
-  if (wechat) kind += " · 微信"
-  return kind
+  if (/iPhone/i.test(text)) {
+    const ios = text.match(/OS (\d+)[_.]/)
+    kind = ios ? `iPhone · iOS ${ios[1]}` : "iPhone"
+  } else if (/iPad/i.test(text)) {
+    kind = "iPad"
+  } else if (harmony) {
+    kind = harmony[1] ? `鸿蒙 ${String(harmony[1]).split(".")[0]} 手机` : "鸿蒙手机"
+  } else if (/Android/i.test(text)) {
+    const ver = text.match(/Android[\s/]?([\d.]+)/i)
+    kind = ver ? `安卓 ${String(ver[1]).split(".")[0]} 手机` : "安卓手机"
+  } else if (/Windows/i.test(text)) {
+    kind = "Windows 电脑"
+  } else if (/Macintosh|Mac OS X/i.test(text)) {
+    kind = "Mac"
+  } else if (/Phone|Mobile/i.test(text)) {
+    kind = "手机"
+  } else if (/Linux|CrOS/i.test(text)) {
+    kind = "电脑"
+  }
+  return wechat ? `${kind} · 微信` : kind
+}
+
+function visitIsPhone(item) {
+  return /手机|iPhone|iPad|安卓|鸿蒙/.test(visitDevice(item.ua, item.device))
 }
 
 function visitWhoLabel(who) {
@@ -2763,7 +2797,7 @@ function visitPlace(item) {
   else if (!city || city === region || region.includes(city.replace(/[市区县]$/, ""))) place = region
   else if (region.includes(city) || city.includes(region.replace(/[省市]$/, ""))) place = region
   else place = `${region} · ${city}`
-  const mobile = /手机/.test(visitDevice(item.ua)) && /移动|联通|电信|Mobile|Unicom|Telecom/i.test(item.isp || "")
+  const mobile = visitIsPhone(item) && /移动|联通|电信|Mobile|Unicom|Telecom/i.test(item.isp || "")
   if (mobile && place !== "归属未知") return `约${place}`
   return place
 }
@@ -2801,7 +2835,7 @@ function filteredVisits() {
       if (to && at > to) return false
     } else if (start && at < start) return false
     if (!q) return true
-    const blob = [item.ip, item.region, item.city, item.isp, visitWhoLabel(item.who), visitDevice(item.ua), visitPlace(item)].join(" ").toLowerCase()
+    const blob = [item.ip, item.region, item.city, item.isp, visitWhoLabel(item.who), visitDevice(item.ua, item.device), visitPlace(item)].join(" ").toLowerCase()
     return blob.includes(q)
   })
 }
@@ -2817,13 +2851,15 @@ function visitLogHtml(visits) {
       lastDay = day
     }
     const isp = visitIsp(item.isp)
+    const device = visitDevice(item.ua, item.device)
     rows.push(`<li class="visit-row is-${escapeHtml(item.who || "unknown")}">
       <div class="visit-row-top">
         <b>${escapeHtml(formatStamp(item.at) || "")}</b>
         <span class="visit-who">${escapeHtml(visitWhoLabel(item.who))}</span>
       </div>
+      <strong class="visit-device">${escapeHtml(device)}</strong>
       <em class="visit-place">${escapeHtml(visitPlace(item))}${isp ? ` · ${escapeHtml(isp)}` : ""}</em>
-      <em>${escapeHtml(item.ip || "没有IP")} · ${escapeHtml(visitDevice(item.ua))}</em>
+      <em>${escapeHtml(item.ip || "没有IP")}</em>
     </li>`)
   })
   return `<ul class="visit-list">${rows.join("")}</ul>`
@@ -2875,7 +2911,7 @@ function openVisitSheet() {
         </div>
       </div>
       <div class="sheet-words" id="visit-log">
-        <input id="visit-q" class="input" type="search" placeholder="搜省份、城市、IP" autocomplete="off" />
+        <input id="visit-q" class="input" type="search" placeholder="搜省份、城市、设备、IP" autocomplete="off" />
         <div class="quiet-chips visit-chips">
           <button type="button" class="chip on" data-visit-range="all">全部时间</button>
           <button type="button" class="chip" data-visit-range="today">今天</button>
@@ -3634,7 +3670,7 @@ async function unlock() {
 
 async function pingVisit() {
   if (!window.Cloud || !Cloud.on() || !Cloud.key()) return
-  try { await Cloud.visit() } catch (error) {}
+  try { await Cloud.visit({ device: visitDeviceHint() }) } catch (error) {}
 }
 
 function onSheetClick(event) {
