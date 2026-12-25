@@ -3839,7 +3839,11 @@ function startVisitWatch() {
 async function pingVisit() {
   if (!window.Cloud || !Cloud.on() || !Cloud.key()) return
   try {
-    const id = await Cloud.visit({ device: visitDeviceHint(), did: visitDeviceId() })
+    const hello = { device: visitDeviceHint(), did: visitDeviceId() }
+    let id = await Cloud.visit(hello)
+    // 云端记下了这次来访，却偶尔没把编号带回来（编号 0）：没有编号，后面的"停留多久、用了什么"就没法记。
+    // 同一台设备 15 秒内再问一次，云端会合并成同一条，并把编号给回来。
+    if (!id) id = await Cloud.visit(hello)
     if (!id) return
     visitLive.id = id
     visitLive.start = Date.now()
