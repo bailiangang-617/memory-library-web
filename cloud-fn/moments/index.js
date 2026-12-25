@@ -85,6 +85,7 @@ async function ensureVisitsTable() {
   try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS lasted_ms BIGINT") } catch (error) {}
   try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS last_seen BIGINT") } catch (error) {}
   try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS features TEXT") } catch (error) {}
+  try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS events TEXT") } catch (error) {}
   visitsReady = true
 }
 
@@ -248,7 +249,34 @@ function mapVisit(row) {
     device: row.device || describeDevice(row.ua),
     did: row.did || row.DID || "",
     lasted: Number(row.lasted_ms || 0),
-    uses: row.features || ""
+    uses: row.features || "",
+    events: parseEvents(row.events)
+  }
+}
+
+// 一次来访里的详细操作：[{ t: 秒级时间戳, k: 类别, d: 一句话 }]，最多 120 条，只收白名单类别、文字截短
+const EVENT_KINDS = { page: 1, open: 1, letter: 1, photo: 1, video: 1, show: 1, add: 1, edit: 1, del: 1, music: 1, dl: 1 }
+
+function readEvents(list) {
+  if (!Array.isArray(list)) return []
+  const out = []
+  list.forEach((item) => {
+    if (out.length >= 120 || !item || typeof item !== "object") return
+    const k = String(item.k || "")
+    const d = String(item.d || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 40)
+    const t = Math.trunc(Number(item.t) || 0)
+    if (!EVENT_KINDS[k] || !d || !t) return
+    out.push({ t, k, d })
+  })
+  return out
+}
+
+function parseEvents(text) {
+  if (!text) return []
+  try {
+    return readEvents(JSON.parse(String(text)))
+  } catch (error) {
+    return []
   }
 }
 
@@ -289,10 +317,14 @@ async function touchVisit(body) {
   const lasted = Math.max(0, Math.min(8 * 60 * 60 * 1000, Number(body.lasted) || 0))
   const names = readFeatures(body.uses)
   const now = Date.now()
-  const rows = await runSql(`SELECT id, features FROM public.visits WHERE id=${lit(id)} LIMIT 1`)
+  const rows = await runSql(`SELECT id, features, events FROM public.visits WHERE id=${lit(id)} LIMIT 1`)
   if (!rows.length) return
   const features = mergeFeatures(rows[0].features, names)
-  await runSql(`UPDATE public.visits SET last_seen=${lit(now)}, lasted_ms=GREATEST(COALESCE(lasted_ms,0), ${lit(lasted)}), features=${lit(features)} WHERE id=${lit(id)}`)
+  // 网页每次把到目前为止的全部操作发上来；只在比库里的多（或一样多）时才覆盖，避免旧的包把新的冲掉
+  const sent = readEvents(body.events)
+  const had = parseEvents(rows[0].events)
+  const eventsSql = sent.length && sent.length >= had.length ? `, events=${lit(JSON.stringify(sent))}` : ""
+  await runSql(`UPDATE public.visits SET last_seen=${lit(now)}, lasted_ms=GREATEST(COALESCE(lasted_ms,0), ${lit(lasted)}), features=${lit(features)}${eventsSql} WHERE id=${lit(id)}`)
 }
 
 async function recordVisit(event, who, body) {
@@ -654,7 +686,7 @@ exports.main = async (event = {}) => {
       await backfillVisitGeo()
       const q = String(body.q || "").trim().replace(/[%_]/g, "")
       const whoFilter = body.who === "edit" || body.who === "view" ? body.who : ""
-      let sql = "SELECT opened_at, who, ip, ua, region, city, isp, device, did, lasted_ms, features FROM public.visits WHERE (ua IS NULL OR (ua NOT ILIKE '%curl%' AND ua NOT ILIKE '%python-requests%' AND ua NOT ILIKE '%wget%'))"
+      let sql = "SELECT opened_at, who, ip, ua, region, city, isp, device, did, lasted_ms, features, events FROM public.visits WHERE (ua IS NULL OR (ua NOT ILIKE '%curl%' AND ua NOT ILIKE '%python-requests%' AND ua NOT ILIKE '%wget%'))"
       if (whoFilter) sql += ` AND who=${lit(whoFilter)}`
       if (q) {
         const like = lit(`%${q}%`)

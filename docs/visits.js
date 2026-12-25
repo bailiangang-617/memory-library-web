@@ -67,6 +67,20 @@ function usesLabel(item) {
   return text.length ? text.join(" / ") : "还没记下用过什么"
 }
 
+function opsHtml(item) {
+  const list = Array.isArray(item.events) ? item.events : []
+  if (!list.length) return ""
+  const hot = list.filter((e) => e.k === "add" || e.k === "edit" || e.k === "del").length
+  const clock = (t) => {
+    const d = new Date(Number(t) * 1000)
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  }
+  return `<details class="ops">
+    <summary>操作明细（${list.length} 项${hot ? ` · 含改动 ${hot} 项` : ""}）</summary>
+    <ol class="ops-list">${list.map((e) => `<li class="ops-${escapeHtml(e.k)}"><time>${clock(e.t)}</time><span>${escapeHtml(e.d)}</span></li>`).join("")}</ol>
+  </details>`
+}
+
 function deviceOf(item) {
   if (item.device) return String(item.device)
   const text = String(item.ua || "")
@@ -277,6 +291,7 @@ function paint() {
         <div>${escapeHtml(deviceOf(item))} · ${escapeHtml(placeOf(item))}</div>
         <span class="did-line">${escapeHtml(didLine(item))}</span>
         <span class="stay">${escapeHtml(lastedLabel(item.lasted))} · ${escapeHtml(usesLabel(item))}</span>
+        ${opsHtml(item)}
         <button type="button" class="ip" data-ip="${escapeHtml(item.ip || "")}">${escapeHtml(item.ip || "没有IP")}${ispOf(item.isp) ? ` · ${escapeHtml(ispOf(item.isp))}` : ""}</button>
       </article>`
     }).join("")

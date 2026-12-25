@@ -247,19 +247,30 @@ const Cloud = {
     return data.visits || []
   },
 
+  // 写入、修改、删除成功后通知一下（网页用它记下"这次来访做了什么"，没挂钩子就什么也不做）
+  changed(kind, entry) {
+    try {
+      if (typeof this.onChange === "function") this.onChange(kind, entry)
+    } catch (error) {}
+  },
+
   async save(entry) {
+    const isNew = !entry.objectId
     const data = await this.call("save", {
       entry: {
         ...entry,
         files: await this.packFiles(entry.files)
       }
     })
-    return this.fromRecord(data.entry || entry)
+    const saved = this.fromRecord(data.entry || entry)
+    this.changed(isNew ? "add" : "edit", saved || entry)
+    return saved
   },
 
   async remove(entry) {
     if (!entry?.objectId) return
     await this.call("remove", { objectId: entry.objectId })
+    this.changed("del", entry)
   }
 }
 

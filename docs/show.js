@@ -2006,6 +2006,7 @@
       if (options.onVersion) options.onVersion(version)
     }
     dlEl.addEventListener("click", (e) => {
+      if (options.onEvent) options.onEvent("download", {})
       // 微信里不能直接下载文件
       if (/MicroMessenger/i.test(navigator.userAgent || "")) {
         e.preventDefault()
@@ -2281,6 +2282,7 @@
       engine.destroy()
       host.remove()
       document.body.classList.remove("is-showing")
+      if (options.onEvent) options.onEvent("exit", { why, ended, pct: Math.round(Math.min(1, t / Math.max(1, T)) * 100) })
       if (options.onExit) options.onExit(why)
     }
 
@@ -2336,6 +2338,7 @@
     }
     engine.mountWindow(0, LOOK)
     raf = requestAnimationFrame(frame)
+    if (options.onEvent) options.onEvent("start", { seed: tl.seed })
     if (options.record) startRecord() // 从首页点“保存成视频”进来：在点击手势里直接弹出录制选择框
     return { close, seek, duration: T, get timeline() { return tl } }
   }
