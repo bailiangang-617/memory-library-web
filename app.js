@@ -2905,6 +2905,7 @@ function visitPeopleHtml(groups) {
         <em>${group.count}次</em>
       </span>
       <span>${escapeHtml(visitDevice(last.ua, last.device))}${who ? ` · ${escapeHtml(who)}` : ""}</span>
+      <span class="did-line">${last.did ? `设备号 ${escapeHtml(last.did)}` : "设备号 无"}</span>
       <span class="visit-person-ip">${escapeHtml(group.ip || "没有IP")} · ${escapeHtml(formatStamp(last.at) || "")}</span>
     </button>`
   }).join("")
@@ -2929,6 +2930,7 @@ function visitLogHtml(visits) {
         <span class="visit-who">${escapeHtml(visitWhoLabel(item.who))}</span>
       </div>
       <strong class="visit-device">${escapeHtml(device)}</strong>
+      <span class="did-line">${item.did ? `设备号 ${escapeHtml(item.did)}` : "设备号 无"}</span>
       ${hideIp ? "" : `<button type="button" class="visit-ip" data-visit-ip="${escapeHtml(item.ip || "")}">${escapeHtml(ip)}</button>`}
     </li>`)
   })
