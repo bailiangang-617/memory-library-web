@@ -243,7 +243,7 @@ function mapVisit(row) {
     city: row.city || "",
     isp: row.isp || "",
     device: row.device || describeDevice(row.ua),
-    did: row.did || ""
+    did: row.did || row.DID || ""
   }
 }
 
@@ -313,8 +313,10 @@ function parseRows(result) {
   return rows.map((row) => {
     const arr = typeof row === "string" ? JSON.parse(row) : row
     const item = {}
-    columns.forEach((name, index) => {
+    columns.forEach((col, index) => {
+      const name = typeof col === "string" ? col : (col && (col.Name || col.name || col.ColumnName) || "")
       item[name] = arr[index]
+      if (name) item[String(name).toLowerCase()] = arr[index]
     })
     return item
   })

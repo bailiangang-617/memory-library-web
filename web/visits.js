@@ -43,6 +43,15 @@ function dayLabel(stamp) {
   return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`
 }
 
+function didOf(item) {
+  return String(item.did || item.DID || "").trim()
+}
+
+function didLine(item) {
+  const id = didOf(item)
+  return id ? `设备号 ${id}` : "设备号 无"
+}
+
 function deviceOf(item) {
   if (item.device) return String(item.device)
   const text = String(item.ua || "")
@@ -140,7 +149,8 @@ function sigOf(item) {
 }
 
 function personKey(item) {
-  if (item.did) return `did:${item.did}`
+  const id = didOf(item)
+  if (id) return `did:${id}`
   return `sig:${sigOf(item)}`
 }
 
@@ -159,7 +169,7 @@ function peopleOf(list) {
     const key = personKey(item)
     let group = map.get(key)
     if (!group) {
-      group = { key, did: item.did || "", sig: sigOf(item), last: item, count: 0, whos: new Set(), ips: new Set() }
+      group = { key, did: didOf(item), sig: sigOf(item), last: item, count: 0, whos: new Set(), ips: new Set() }
       map.set(key, group)
     }
     group.count += 1
@@ -233,7 +243,7 @@ function paint() {
       return `<button type="button" class="person${on ? " on" : ""}" ${attr}>
         <span class="person-top"><b>${escapeHtml(deviceOf(last))}</b><em>${group.count}次</em></span>
         <span>${escapeHtml(placeOf(last))}${who ? ` · ${escapeHtml(who)}` : ""}</span>
-        <code class="did">${known ? `设备号 ${escapeHtml(group.did)}` : "尚无设备号"}</code>
+        <span class="did-line">${escapeHtml(didLine(last))}</span>
         <span class="ip">${escapeHtml(hint)} · ${escapeHtml(formatStamp(last.at))}</span>
       </button>`
     }).join("")
@@ -250,7 +260,7 @@ function paint() {
       return `${head}<article class="row is-${escapeHtml(item.who || "unknown")}">
         <div class="row-top"><b>${escapeHtml(formatStamp(item.at))}</b><span class="who">${escapeHtml(whoLabel(item.who))}</span></div>
         <div>${escapeHtml(deviceOf(item))} · ${escapeHtml(placeOf(item))}</div>
-        <code class="did">${item.did ? `设备号 ${escapeHtml(item.did)}` : "尚无设备号"}</code>
+        <span class="did-line">${escapeHtml(didLine(item))}</span>
         <button type="button" class="ip" data-ip="${escapeHtml(item.ip || "")}">${escapeHtml(item.ip || "没有IP")}${ispOf(item.isp) ? ` · ${escapeHtml(ispOf(item.isp))}` : ""}</button>
       </article>`
     }).join("")

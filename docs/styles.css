@@ -1930,6 +1930,15 @@ body.is-tale .film-cap {
   font-style: normal;
   font-size: 11px;
 }
+.did-line {
+  display: block;
+  margin: 2px 0 0;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  font-weight: 600;
+}
 .visit-hint { margin: 4px 0 0; }
 .visit-logs {
   list-style: none;
