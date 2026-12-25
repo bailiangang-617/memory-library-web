@@ -2726,7 +2726,7 @@ function recentComposeHtml() {
 }
 
 let visitCache = []
-let visitFilter = { q: "", who: "", range: "all", from: "", to: "" }
+let visitFilter = { q: "", who: "", ip: "", range: "7d", from: "", to: "" }
 
 function visitDeviceHint() {
   const ua = navigator.userAgent || ""
@@ -2822,61 +2822,125 @@ function visitRangeStart(range) {
   return 0
 }
 
-function filteredVisits() {
-  const q = visitFilter.q.trim().toLowerCase()
+function visitSearchBlob(item) {
+  return [item.ip, item.region, item.city, item.isp, visitWhoLabel(item.who), visitDevice(item.ua, item.device), visitPlace(item)].join(" ").toLowerCase()
+}
+
+function visitInRange(item) {
+  const at = Number(item.at || 0)
+  if (visitFilter.range === "custom") {
+    const from = visitFilter.from ? new Date(`${visitFilter.from}T00:00:00`).getTime() : 0
+    const to = visitFilter.to ? new Date(`${visitFilter.to}T23:59:59`).getTime() : 0
+    if (from && at < from) return false
+    if (to && at > to) return false
+    return true
+  }
   const start = visitRangeStart(visitFilter.range)
-  const from = visitFilter.from ? new Date(`${visitFilter.from}T00:00:00`).getTime() : 0
-  const to = visitFilter.to ? new Date(`${visitFilter.to}T23:59:59`).getTime() : 0
+  return !start || at >= start
+}
+
+function rosterVisits() {
+  const q = visitFilter.q.trim().toLowerCase()
   return visitCache.filter((item) => {
-    const at = Number(item.at || 0)
     if (visitFilter.who && item.who !== visitFilter.who) return false
-    if (visitFilter.range === "custom") {
-      if (from && at < from) return false
-      if (to && at > to) return false
-    } else if (start && at < start) return false
-    if (!q) return true
-    const blob = [item.ip, item.region, item.city, item.isp, visitWhoLabel(item.who), visitDevice(item.ua, item.device), visitPlace(item)].join(" ").toLowerCase()
-    return blob.includes(q)
+    if (!visitInRange(item)) return false
+    if (q && !visitSearchBlob(item).includes(q)) return false
+    return true
   })
+}
+
+function filteredVisits() {
+  return rosterVisits().filter((item) => !visitFilter.ip || item.ip === visitFilter.ip)
+}
+
+function groupedVisitPeople(list) {
+  const map = new Map()
+  list.forEach((item) => {
+    const key = item.ip || "没有IP"
+    let group = map.get(key)
+    if (!group) {
+      group = { ip: item.ip || "", last: item, count: 0, whos: new Set() }
+      map.set(key, group)
+    }
+    group.count += 1
+    if (item.who) group.whos.add(item.who)
+    if (Number(item.at || 0) > Number(group.last.at || 0)) group.last = item
+  })
+  return Array.from(map.values())
+}
+
+function visitPeopleHtml(groups) {
+  if (!groups.length) return `<p class="muted">这段时间没有来访。</p>`
+  return groups.map((group) => {
+    const on = visitFilter.ip && visitFilter.ip === group.ip
+    const last = group.last
+    const who = Array.from(group.whos).map(visitWhoLabel).join(" / ")
+    const isp = visitIsp(last.isp)
+    return `<button type="button" class="visit-person${on ? " on" : ""}" data-visit-ip="${escapeHtml(group.ip)}">
+      <span class="visit-person-top">
+        <b>${escapeHtml(visitPlace(last))}${isp ? ` · ${escapeHtml(isp)}` : ""}</b>
+        <em>${group.count}次</em>
+      </span>
+      <span>${escapeHtml(visitDevice(last.ua, last.device))}${who ? ` · ${escapeHtml(who)}` : ""}</span>
+      <span class="visit-person-ip">${escapeHtml(group.ip || "没有IP")} · ${escapeHtml(formatStamp(last.at) || "")}</span>
+    </button>`
+  }).join("")
 }
 
 function visitLogHtml(visits) {
   if (!visits.length) return `<p class="muted">没有符合的记录。</p>`
   let lastDay = ""
   const rows = []
+  const hideIp = !!visitFilter.ip
   visits.forEach((item) => {
     const day = visitDayLabel(item.at)
     if (day && day !== lastDay) {
       rows.push(`<li class="visit-day">${escapeHtml(day)}</li>`)
       lastDay = day
     }
-    const isp = visitIsp(item.isp)
     const device = visitDevice(item.ua, item.device)
+    const ip = item.ip || "没有IP"
     rows.push(`<li class="visit-row is-${escapeHtml(item.who || "unknown")}">
       <div class="visit-row-top">
         <b>${escapeHtml(formatStamp(item.at) || "")}</b>
         <span class="visit-who">${escapeHtml(visitWhoLabel(item.who))}</span>
       </div>
       <strong class="visit-device">${escapeHtml(device)}</strong>
-      <em class="visit-place">${escapeHtml(visitPlace(item))}${isp ? ` · ${escapeHtml(isp)}` : ""}</em>
-      <em>${escapeHtml(item.ip || "没有IP")}</em>
+      ${hideIp ? "" : `<button type="button" class="visit-ip" data-visit-ip="${escapeHtml(item.ip || "")}">${escapeHtml(ip)}</button>`}
     </li>`)
   })
-  return `<ul class="visit-list">${rows.join("")}</ul>`
+  return `<ul class="visit-logs">${rows.join("")}</ul>`
 }
 
 function paintVisitList() {
   const list = $("visit-list")
+  const people = $("visit-people")
   const sum = $("visit-sum")
+  const dates = $("visit-dates")
+  const roster = rosterVisits()
   const visits = filteredVisits()
-  const ips = new Set(visits.map((item) => item.ip).filter(Boolean))
-  if (sum) sum.textContent = visits.length ? `${visits.length} 次 · ${ips.size} 个网络` : "没有符合的记录"
-  if (list) list.innerHTML = visitLogHtml(visits)
+  const groups = groupedVisitPeople(roster)
+  const ips = new Set(roster.map((item) => item.ip).filter(Boolean))
+  if (dates) dates.classList.toggle("hidden", visitFilter.range !== "custom")
+  if (people) people.innerHTML = visitPeopleHtml(groups)
+  if (list) {
+    if (!roster.length) list.innerHTML = ""
+    else if (!visitFilter.ip && groups.length > 1) {
+      list.innerHTML = `<p class="muted visit-hint">点上面一位，只看他的记录。</p>`
+    } else {
+      list.innerHTML = visitLogHtml(visits)
+    }
+  }
+  document.querySelector(".visit-sheet")?.classList.toggle("is-focus", Boolean(visitFilter.ip || groups.length <= 1))
+  if (sum) {
+    if (visitFilter.ip) sum.textContent = visits.length ? `这台 ${visits.length} 次 · 再点一次取消` : "这台这段时间没有记录"
+    else sum.textContent = roster.length ? `${ips.size} 位来访 · ${roster.length} 次` : "没有符合的记录"
+  }
   document.querySelectorAll("[data-visit-who]").forEach((btn) => {
     btn.classList.toggle("on", (btn.dataset.visitWho || "") === visitFilter.who)
   })
   document.querySelectorAll("[data-visit-range]").forEach((btn) => {
-    btn.classList.toggle("on", (btn.dataset.visitRange || "all") === visitFilter.range)
+    btn.classList.toggle("on", (btn.dataset.visitRange || "7d") === visitFilter.range)
   })
 }
 
@@ -2884,14 +2948,14 @@ async function fillVisitLog() {
   const box = $("visit-log")
   if (!box || !canWrite()) return
   if (!window.Cloud || !Cloud.on()) {
-    if ($("visit-list")) $("visit-list").innerHTML = `<p class="muted">现在连的不是云端。</p>`
+    if ($("visit-people")) $("visit-people").innerHTML = `<p class="muted">现在连的不是云端。</p>`
     return
   }
   try {
     visitCache = await Cloud.visits()
     paintVisitList()
   } catch (error) {
-    if ($("visit-list")) $("visit-list").innerHTML = `<p class="muted">暂时读不到。</p>`
+    if ($("visit-people")) $("visit-people").innerHTML = `<p class="muted">暂时读不到。</p>`
   }
 }
 
@@ -2899,36 +2963,38 @@ function openVisitSheet() {
   if (!canWrite()) return
   const sheet = $("sheet")
   if (!sheet) return
-  visitFilter = { q: "", who: "", range: "all", from: "", to: "" }
+  visitFilter = { q: "", who: "", ip: "", range: "7d", from: "", to: "" }
   document.body.classList.add("has-sheet")
   sheet.classList.remove("hidden")
   sheet.innerHTML = `
     <div class="sheet-card visit-sheet">
       <div class="sheet-top">
-        <div></div>
+        <div><p class="sheet-date">来访</p></div>
         <div class="sheet-tools">
           <button class="link quiet" data-act="close-sheet" type="button">合上</button>
         </div>
       </div>
       <div class="sheet-words" id="visit-log">
-        <input id="visit-q" class="input" type="search" placeholder="搜省份、城市、设备、IP" autocomplete="off" />
-        <div class="quiet-chips visit-chips">
-          <button type="button" class="chip on" data-visit-range="all">全部时间</button>
+        <div class="quiet-chips visit-chips visit-chips-time">
           <button type="button" class="chip" data-visit-range="today">今天</button>
-          <button type="button" class="chip" data-visit-range="3d">近3天</button>
-          <button type="button" class="chip" data-visit-range="7d">近7天</button>
+          <button type="button" class="chip" data-visit-range="3d">3天</button>
+          <button type="button" class="chip on" data-visit-range="7d">7天</button>
+          <button type="button" class="chip" data-visit-range="all">全部</button>
+          <button type="button" class="chip" data-visit-range="custom">自选</button>
         </div>
-        <div class="visit-dates">
-          <input id="visit-from" class="input" type="date" />
+        <div id="visit-dates" class="visit-dates hidden">
+          <input id="visit-from" class="visit-date" type="date" />
           <span>至</span>
-          <input id="visit-to" class="input" type="date" />
+          <input id="visit-to" class="visit-date" type="date" />
         </div>
         <div class="quiet-chips visit-chips">
-          <button type="button" class="chip on" data-visit-who="">全部口令</button>
+          <button type="button" class="chip on" data-visit-who="">全部</button>
           <button type="button" class="chip" data-visit-who="view">只能看</button>
           <button type="button" class="chip" data-visit-who="edit">能改</button>
         </div>
+        <input id="visit-q" class="visit-search" type="search" placeholder="搜地点、设备、IP" autocomplete="off" />
         <p id="visit-sum" class="visit-sum muted"></p>
+        <div id="visit-people" class="visit-people"></div>
         <div id="visit-list"><p class="muted">…</p></div>
       </div>
     </div>
@@ -3674,13 +3740,23 @@ async function pingVisit() {
 }
 
 function onSheetClick(event) {
+  const ipBtn = event.target.closest("[data-visit-ip]")
+  if (ipBtn) {
+    const ip = ipBtn.dataset.visitIp || ""
+    visitFilter.ip = ip && ip === visitFilter.ip ? "" : ip
+    paintVisitList()
+    return
+  }
   const rangeBtn = event.target.closest("[data-visit-range]")
   if (rangeBtn) {
-    visitFilter.range = rangeBtn.dataset.visitRange || "all"
-    visitFilter.from = ""
-    visitFilter.to = ""
-    if ($("visit-from")) $("visit-from").value = ""
-    if ($("visit-to")) $("visit-to").value = ""
+    const range = rangeBtn.dataset.visitRange || "7d"
+    visitFilter.range = range
+    if (range !== "custom") {
+      visitFilter.from = ""
+      visitFilter.to = ""
+      if ($("visit-from")) $("visit-from").value = ""
+      if ($("visit-to")) $("visit-to").value = ""
+    }
     paintVisitList()
     return
   }
