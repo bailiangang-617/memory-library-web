@@ -557,6 +557,7 @@ function isBackdrop(entry) {
 }
 
 const BGM_FLOWERS_ID = "flowers"
+const BGM_ONEPLUSONE_ID = "one-plus-one"
 const BGM_MAX_TRACKS = 8
 const BGM_MAX_BYTES = 12 * 1024 * 1024
 
@@ -615,6 +616,12 @@ function bgmTracks() {
     url: flowersBgmUrl(),
     custom: false,
     credit: "范玮琪 · 那些花儿"
+  }, {
+    id: BGM_ONEPLUSONE_ID,
+    name: "1+1=2 · 邹念慈",
+    url: "./bgm-one-plus-one.mp3?v=20261225a",
+    custom: false,
+    credit: "邹念慈 · 1+1=2"
   }].concat(custom)
 }
 
