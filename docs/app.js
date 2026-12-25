@@ -2735,6 +2735,22 @@ function recentComposeHtml() {
 let visitCache = []
 let visitFilter = { q: "", who: "", ip: "", range: "7d", from: "", to: "" }
 
+function visitDeviceId() {
+  const key = "om_did"
+  try {
+    let id = String(localStorage.getItem(key) || "").toLowerCase()
+    if (!/^[a-f0-9]{16}$/.test(id)) {
+      const bytes = new Uint8Array(8)
+      crypto.getRandomValues(bytes)
+      id = Array.from(bytes, (item) => item.toString(16).padStart(2, "0")).join("")
+      localStorage.setItem(key, id)
+    }
+    return id
+  } catch (error) {
+    return ""
+  }
+}
+
 function visitDeviceHint() {
   const ua = navigator.userAgent || ""
   const data = navigator.userAgentData || {}
@@ -3743,7 +3759,7 @@ async function unlock() {
 
 async function pingVisit() {
   if (!window.Cloud || !Cloud.on() || !Cloud.key()) return
-  try { await Cloud.visit({ device: visitDeviceHint() }) } catch (error) {}
+  try { await Cloud.visit({ device: visitDeviceHint(), did: visitDeviceId() }) } catch (error) {}
 }
 
 function onSheetClick(event) {

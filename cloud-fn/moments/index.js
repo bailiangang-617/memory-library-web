@@ -81,6 +81,7 @@ async function ensureVisitsTable() {
   try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS city TEXT") } catch (error) {}
   try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS isp TEXT") } catch (error) {}
   try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS device TEXT") } catch (error) {}
+  try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS did TEXT") } catch (error) {}
   visitsReady = true
 }
 
@@ -241,8 +242,15 @@ function mapVisit(row) {
     region: row.region || "",
     city: row.city || "",
     isp: row.isp || "",
-    device: row.device || describeDevice(row.ua)
+    device: row.device || describeDevice(row.ua),
+    did: row.did || ""
   }
+}
+
+function readDid(body) {
+  const raw = String(body && body.did || "").trim().toLowerCase()
+  if (!/^[a-f0-9]{8,32}$/.test(raw)) return ""
+  return raw.slice(0, 32)
 }
 
 function isToolUa(ua) {
@@ -256,10 +264,13 @@ async function recordVisit(event, who, body) {
     const ua = visitorUa(event)
     if (isToolUa(ua)) return
     const now = Date.now()
-    const recent = await runSql(`SELECT id FROM public.visits WHERE who=${lit(who)} AND ip=${lit(ip)} AND opened_at>${lit(now - 15 * 1000)} LIMIT 1`)
+    const did = readDid(body)
+    const recent = did
+      ? await runSql(`SELECT id FROM public.visits WHERE who=${lit(who)} AND did=${lit(did)} AND opened_at>${lit(now - 15 * 1000)} LIMIT 1`)
+      : await runSql(`SELECT id FROM public.visits WHERE who=${lit(who)} AND ip=${lit(ip)} AND opened_at>${lit(now - 15 * 1000)} LIMIT 1`)
     if (recent.length) return
     const device = describeDevice(ua, readDeviceHint(body))
-    const rows = await runSql(`INSERT INTO public.visits (opened_at, who, ip, ua, device) VALUES (${lit(now)}, ${lit(who)}, ${lit(ip)}, ${lit(ua)}, ${lit(device)}) RETURNING id`)
+    const rows = await runSql(`INSERT INTO public.visits (opened_at, who, ip, ua, device, did) VALUES (${lit(now)}, ${lit(who)}, ${lit(ip)}, ${lit(ua)}, ${lit(device)}, ${lit(did)}) RETURNING id`)
     const id = rows[0] && rows[0].id
     await saveVisitGeo(id, ip).catch(() => {})
   } catch (error) {
@@ -593,7 +604,7 @@ exports.main = async (event = {}) => {
       await backfillVisitGeo()
       const q = String(body.q || "").trim().replace(/[%_]/g, "")
       const whoFilter = body.who === "edit" || body.who === "view" ? body.who : ""
-      let sql = "SELECT opened_at, who, ip, ua, region, city, isp, device FROM public.visits WHERE (ua IS NULL OR (ua NOT ILIKE '%curl%' AND ua NOT ILIKE '%python-requests%' AND ua NOT ILIKE '%wget%'))"
+      let sql = "SELECT opened_at, who, ip, ua, region, city, isp, device, did FROM public.visits WHERE (ua IS NULL OR (ua NOT ILIKE '%curl%' AND ua NOT ILIKE '%python-requests%' AND ua NOT ILIKE '%wget%'))"
       if (whoFilter) sql += ` AND who=${lit(whoFilter)}`
       if (q) {
         const like = lit(`%${q}%`)
