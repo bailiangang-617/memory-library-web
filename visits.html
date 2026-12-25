@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>来访</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="stylesheet" href="./visits.css?v=20261225a" />
+</head>
+<body>
+  <div id="gate" class="gate">
+    <div class="gate-card">
+      <p class="kicker">来访</p>
+      <h1>谁翻开过</h1>
+      <p class="gate-desc">电脑上看访问记录。用能改的口令。</p>
+      <input id="gate-input" class="input" type="password" placeholder="口令" autocomplete="off" />
+      <button id="gate-btn" class="btn" type="button">打开</button>
+      <p id="gate-error" class="error hidden">口令不对，或这本只能看</p>
+    </div>
+  </div>
+
+  <div id="panel" class="panel hidden">
+    <header class="top">
+      <div>
+        <p class="kicker">来访</p>
+        <h1>谁翻开过</h1>
+      </div>
+      <div class="tools">
+        <span id="updated" class="muted"></span>
+        <button id="refresh" class="btn ghost" type="button">刷新</button>
+      </div>
+    </header>
+    <section id="stats" class="stats"></section>
+    <section class="filters">
+      <div class="chips" id="range-chips">
+        <button type="button" class="chip" data-range="today">今天</button>
+        <button type="button" class="chip" data-range="3d">3天</button>
+        <button type="button" class="chip on" data-range="7d">7天</button>
+        <button type="button" class="chip" data-range="all">全部</button>
+        <button type="button" class="chip" data-range="custom">自选</button>
+      </div>
+      <div id="dates" class="dates hidden">
+        <input id="from" type="date" />
+        <span>至</span>
+        <input id="to" type="date" />
+      </div>
+      <div class="chips" id="who-chips">
+        <button type="button" class="chip on" data-who="">全部口令</button>
+        <button type="button" class="chip" data-who="view">只能看</button>
+        <button type="button" class="chip" data-who="edit">能改</button>
+      </div>
+      <input id="q" class="search" type="search" placeholder="搜地点、设备、IP" autocomplete="off" />
+    </section>
+    <section class="board">
+      <aside>
+        <p class="aside-title">来访</p>
+        <div id="people"></div>
+      </aside>
+      <main>
+        <div id="days"></div>
+        <div id="list"></div>
+      </main>
+    </section>
+  </div>
+
+  <script src="./cloud-config.js?v=20260912k"></script>
+  <script src="./cloud.js?v=20261223i"></script>
+  <script src="./visits.js?v=20261225a"></script>
+</body>
+</html>
