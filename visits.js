@@ -1,7 +1,7 @@
 const EDIT_KEY = "heziqing"
 const PAGE_SIZE = 20
 let cache = []
-let filter = { q: "", who: "", ip: "", sig: "", range: "7d", from: "", to: "" }
+let filter = { q: "", who: "", ip: "", sig: "", did: "", range: "7d", from: "", to: "" }
 let page = 1
 let timer = 0
 
@@ -114,7 +114,7 @@ function inRange(item) {
 }
 
 function blobOf(item) {
-  return [item.ip, item.region, item.city, item.isp, whoLabel(item.who), deviceOf(item), placeOf(item)].join(" ").toLowerCase()
+  return [item.ip, item.region, item.city, item.isp, whoLabel(item.who), deviceOf(item), placeOf(item), item.did].join(" ").toLowerCase()
 }
 
 function roster() {
@@ -139,10 +139,16 @@ function sigOf(item) {
   return `ip:${item.ip || "none"}`
 }
 
+function personKey(item) {
+  if (item.did) return `did:${item.did}`
+  return `sig:${sigOf(item)}`
+}
+
 function rows() {
   return roster().filter((item) => {
+    if (filter.did && item.did !== filter.did) return false
     if (filter.ip && item.ip !== filter.ip) return false
-    if (filter.sig && sigOf(item) !== filter.sig) return false
+    if (filter.sig && !filter.did && sigOf(item) !== filter.sig) return false
     return true
   })
 }
@@ -150,10 +156,10 @@ function rows() {
 function peopleOf(list) {
   const map = new Map()
   list.forEach((item) => {
-    const key = sigOf(item)
+    const key = personKey(item)
     let group = map.get(key)
     if (!group) {
-      group = { sig: key, last: item, count: 0, whos: new Set(), ips: new Set() }
+      group = { key, did: item.did || "", sig: sigOf(item), last: item, count: 0, whos: new Set(), ips: new Set() }
       map.set(key, group)
     }
     group.count += 1
@@ -215,12 +221,16 @@ function paint() {
   `
   $("people").innerHTML = groups.length
     ? groups.map((group) => {
-      const on = filter.sig && filter.sig === group.sig
+      const on = (group.did && filter.did === group.did) || (!group.did && filter.sig && filter.sig === group.sig)
       const last = group.last
       const who = Array.from(group.whos).map(whoLabel).join(" / ")
       const ipCount = group.ips.size
-      const hint = ipCount > 1 ? `${ipCount} 个出口 · 特征相同` : (Array.from(group.ips)[0] || "没有IP")
-      return `<button type="button" class="person${on ? " on" : ""}" data-sig="${escapeHtml(group.sig)}">
+      const known = !!group.did
+      const hint = known
+        ? (ipCount > 1 ? `已认同一台 · ${ipCount} 个出口` : "已认同一台")
+        : (ipCount > 1 ? `${ipCount} 个出口 · 特征相同` : (Array.from(group.ips)[0] || "没有IP"))
+      const attr = known ? `data-did="${escapeHtml(group.did)}"` : `data-sig="${escapeHtml(group.sig)}"`
+      return `<button type="button" class="person${on ? " on" : ""}" ${attr}>
         <span class="person-top"><b>${escapeHtml(deviceOf(last))}</b><em>${group.count}次</em></span>
         <span>${escapeHtml(placeOf(last))}${who ? ` · ${escapeHtml(who)}` : ""}</span>
         <span class="ip">${escapeHtml(hint)} · ${escapeHtml(formatStamp(last.at))}</span>
@@ -348,10 +358,21 @@ document.addEventListener("click", (event) => {
     paint()
     return
   }
+  const did = event.target.closest("[data-did]")
+  if (did) {
+    const value = did.dataset.did || ""
+    filter.did = value && value === filter.did ? "" : value
+    filter.sig = ""
+    filter.ip = ""
+    resetPage()
+    paint()
+    return
+  }
   const sig = event.target.closest("[data-sig]")
   if (sig) {
     const value = sig.dataset.sig || ""
     filter.sig = value && value === filter.sig ? "" : value
+    filter.did = ""
     filter.ip = ""
     resetPage()
     paint()
@@ -362,6 +383,7 @@ document.addEventListener("click", (event) => {
     const value = ip.dataset.ip || ""
     filter.ip = value && value === filter.ip ? "" : value
     filter.sig = ""
+    filter.did = ""
     resetPage()
     paint()
   }
