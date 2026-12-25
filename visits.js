@@ -227,12 +227,13 @@ function paint() {
       const ipCount = group.ips.size
       const known = !!group.did
       const hint = known
-        ? (ipCount > 1 ? `已认同一台 · ${ipCount} 个出口` : "已认同一台")
-        : (ipCount > 1 ? `${ipCount} 个出口 · 特征相同` : (Array.from(group.ips)[0] || "没有IP"))
+        ? (ipCount > 1 ? `${ipCount} 个出口` : "同一台")
+        : (ipCount > 1 ? `${ipCount} 个出口 · 尚无设备号` : "尚无设备号")
       const attr = known ? `data-did="${escapeHtml(group.did)}"` : `data-sig="${escapeHtml(group.sig)}"`
       return `<button type="button" class="person${on ? " on" : ""}" ${attr}>
         <span class="person-top"><b>${escapeHtml(deviceOf(last))}</b><em>${group.count}次</em></span>
         <span>${escapeHtml(placeOf(last))}${who ? ` · ${escapeHtml(who)}` : ""}</span>
+        <code class="did">${known ? `设备号 ${escapeHtml(group.did)}` : "尚无设备号"}</code>
         <span class="ip">${escapeHtml(hint)} · ${escapeHtml(formatStamp(last.at))}</span>
       </button>`
     }).join("")
@@ -249,6 +250,7 @@ function paint() {
       return `${head}<article class="row is-${escapeHtml(item.who || "unknown")}">
         <div class="row-top"><b>${escapeHtml(formatStamp(item.at))}</b><span class="who">${escapeHtml(whoLabel(item.who))}</span></div>
         <div>${escapeHtml(deviceOf(item))} · ${escapeHtml(placeOf(item))}</div>
+        <code class="did">${item.did ? `设备号 ${escapeHtml(item.did)}` : "尚无设备号"}</code>
         <button type="button" class="ip" data-ip="${escapeHtml(item.ip || "")}">${escapeHtml(item.ip || "没有IP")}${ispOf(item.isp) ? ` · ${escapeHtml(ispOf(item.isp))}` : ""}</button>
       </article>`
     }).join("")

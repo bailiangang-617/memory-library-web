@@ -221,6 +221,15 @@ button.ip {
   cursor: pointer;
   text-align: left;
 }
+.did {
+  display: block;
+  margin: 1px 0 0;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  font-weight: 500;
+}
 .day {
   margin: 10px 0 4px;
   letter-spacing: 0.12em;
