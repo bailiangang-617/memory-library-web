@@ -2692,3 +2692,16 @@ body.has-backdrop .rail-board {
     transition: none !important;
   }
 }
+
+/* 一次来访里的详细操作（折叠） */
+.ops { margin-top: 6px; font-size: 12px; }
+.ops summary { cursor: pointer; color: var(--accent); list-style: none; letter-spacing: 0.06em; }
+.ops summary::-webkit-details-marker { display: none; }
+.ops summary::before { content: "▸ "; }
+.ops[open] summary::before { content: "▾ "; }
+.ops-list { list-style: none; margin: 6px 0 2px; padding: 0 0 0 2px; border-left: 2px solid rgba(0, 0, 0, 0.08); }
+.ops-list li { display: flex; gap: 8px; padding: 2px 0 2px 8px; line-height: 1.5; color: var(--ink); }
+.ops-list time { flex: none; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11px; color: var(--muted); }
+.ops-list .ops-add span, .ops-list .ops-edit span { color: #b4572b; font-weight: 600; }
+.ops-list .ops-del span { color: #c0392b; font-weight: 700; }
+.ops-list .ops-show span, .ops-list .ops-video span { color: var(--accent); }

@@ -674,6 +674,10 @@ function saveLocalBgmDefault(id) {
 }
 
 function rememberBgmTrack(id) {
+  if (sessionStorage.getItem("om_bgm_track") !== id) {
+    const track = bgmTracks().find((item) => item.id === id)
+    if (track) logVisit("music", `换歌「${String(track.name).slice(0, 14)}」`)
+  }
   sessionStorage.setItem("om_bgm_track", id)
 }
 
@@ -1543,6 +1547,8 @@ function applyFoldToggle(event) {
   const id = btn.dataset.id
   state.foldOpen[id] = !state.foldOpen[id]
   const open = !!state.foldOpen[id]
+  const foldEntry = state.entries.find((item) => item.id === id)
+  if (open && foldEntry && isTovou(foldEntry)) logVisit("letter", `展开想你「${visitNameOf(foldEntry)}」`)
   const block = btn.closest(".fold-block")
   block?.querySelector(".is-foldable")?.classList.toggle("is-clamp", !open)
   btn.textContent = open ? "收起" : "展开"
@@ -2429,6 +2435,7 @@ function openPeek(index) {
   const peek = $("peek")
   if (!tile || !peek) return
   markVisitUse("看照片")
+  logVisit("photo", `放大看照片「${videoTitle()}」`)
   state.peek = index
   const file = tile.file
   const n = state.sheetGallery.length
@@ -2473,6 +2480,8 @@ function openSheet({ title, date, gallery, entries, deleteId }) {
   if (!sheet) return
   state.sheetGallery = gallery || []
   state.sheetEntries = entries || []
+  visitLive.sheetTitle = String(title || "").slice(0, 12)
+  logVisit("open", `打开「${String(title || "一页").slice(0, 14)}」`)
   state.slide = 0
   state.peek = -1
   state.albumSwiped = false
@@ -2680,7 +2689,7 @@ function renderToyous() {
         </div>
       </section>` : ""}
       ${list.length ? list.map((entry) => `
-        <article class="card missive">
+        <article class="card missive" data-eid="${escapeHtml(entry.id)}">
           ${editTitleValue(entry) ? `<h3 class="missive-title">${escapeHtml(editTitleValue(entry))}</h3>` : ""}
           ${foldedTextHtml(entry.id, entry.body || "", "missive-body")}
           ${toyouPhotosHtml(entry)}
@@ -2693,6 +2702,7 @@ function renderToyous() {
       `).join("") : `<div class="empty"><p>还没有想对你说的话。</p></div>`}
     </div>
   `
+  window.requestAnimationFrame(watchLetters)
 }
 
 function recentCoverHtml(file) {
@@ -2922,6 +2932,22 @@ function visitPeopleHtml(groups) {
   }).join("")
 }
 
+// 一次来访里的详细操作，折叠起来：点开才看得到每一步
+function visitOpsHtml(item) {
+  const list = Array.isArray(item.events) ? item.events : []
+  if (!list.length) return ""
+  const hot = list.filter((e) => e.k === "add" || e.k === "edit" || e.k === "del").length
+  const clock = (t) => {
+    const d = new Date(Number(t) * 1000)
+    const p = (n) => String(n).padStart(2, "0")
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+  }
+  return `<details class="ops">
+    <summary>操作明细（${list.length} 项${hot ? ` · 含改动 ${hot} 项` : ""}）</summary>
+    <ol class="ops-list">${list.map((e) => `<li class="ops-${escapeHtml(e.k)}"><time>${clock(e.t)}</time><span>${escapeHtml(e.d)}</span></li>`).join("")}</ol>
+  </details>`
+}
+
 function visitLogHtml(visits) {
   if (!visits.length) return `<p class="muted">没有符合的记录。</p>`
   let lastDay = ""
@@ -2943,6 +2969,7 @@ function visitLogHtml(visits) {
       <strong class="visit-device">${escapeHtml(device)}</strong>
       <span class="did-line">${item.did ? `设备号 ${escapeHtml(item.did)}` : "设备号 无"}</span>
       <em class="stay">${item.lasted ? escapeHtml(visitLastedLabel(item.lasted)) : "时长未知"}${item.uses ? ` · ${escapeHtml(String(item.uses).replace(/,/g, " / "))}` : " · 还没记下用过什么"}</em>
+      ${visitOpsHtml(item)}
       ${hideIp ? "" : `<button type="button" class="visit-ip" data-visit-ip="${escapeHtml(item.ip || "")}">${escapeHtml(ip)}</button>`}
     </li>`)
   })
@@ -3663,6 +3690,11 @@ function startShow(opts) {
     record: !!(opts && opts.record), // 从首页点“保存成视频”进来：放映开始时直接录制
     pool: (window.SHOW_VIDEO && SHOW_VIDEO.versions) || [], // 提前导出好的几个版本；放映从中抽，看完就能下载同一版
     onVersion: (v) => { lastShowVersion = v },
+    onEvent: (kind, info) => {
+      if (kind === "start") logVisit("show", "开始放映")
+      else if (kind === "exit") logVisit("show", info.ended ? "放映看完了" : `放映中途退出（看到 ${info.pct}%）`)
+      else if (kind === "download") logVisit("dl", "点了下载这一遍")
+    },
     seed: Number(new URLSearchParams(location.search).get("seed")) || 0, // 网址加 ?seed=数字 可固定某一种组合，不加则每次随机
     audio,
     muted: sessionStorage.getItem("om_bgm") === "off",
@@ -3775,7 +3807,91 @@ async function unlock() {
   await openShowFast()
 }
 
-const visitLive = { id: 0, start: 0, seen: 0, freeze: 0, uses: [], timer: 0, watch: false }
+const visitLive = { id: 0, start: 0, seen: 0, freeze: 0, uses: [], timer: 0, watch: false, events: [], sent: 0, evTimer: 0, sheetTitle: "", letters: new Set() }
+
+// 这次来访里做过的具体操作（看了哪一页、读了哪封想你、视频看没看完、写/改/删……），最多 120 条
+// kind：page open letter photo video show add edit del music dl；文字都是一句话
+const VISIT_WRITE_KINDS = { add: 1, edit: 1, del: 1 }
+function logVisit(kind, text) {
+  const d = String(text || "").replace(/\s+/g, " ").trim().slice(0, 40)
+  if (!d) return
+  const last = visitLive.events[visitLive.events.length - 1]
+  if (last && last.k === kind && last.d === d) return
+  if (visitLive.events.length >= 120) {
+    // 满了就挤掉最早的一条普通浏览；写入、修改、删除尽量留着
+    const at = visitLive.events.findIndex((item) => !VISIT_WRITE_KINDS[item.k])
+    visitLive.events.splice(at < 0 ? 0 : at, 1)
+    visitLive.sent = Math.max(0, visitLive.sent - 1)
+  }
+  visitLive.events.push({ t: Math.round(Date.now() / 1000), k: kind, d })
+  window.clearTimeout(visitLive.evTimer)
+  visitLive.evTimer = window.setTimeout(() => sendVisitBeat(), 2500)
+}
+
+function visitNameOf(entry) {
+  const own = entry ? ownTitle(entry) : ""
+  const line = entry ? String(entry.body || "").replace(/<!--[\s\S]*?-->/g, "").split("\n").map((item) => item.trim()).find(Boolean) : ""
+  return String(own || line || "无标题").slice(0, 12)
+}
+
+function visitEntryLabel(entry) {
+  if (!entry) return "内容"
+  if (isBgm(entry)) return "背景音乐"
+  if (isBackdrop(entry)) return "背景图"
+  if (isTovou(entry)) return "想你"
+  return mediaFiles(entry).length ? "照片集" : "文字"
+}
+
+// 写入、修改、删除（统一从云端存取那一层经过）
+if (window.Cloud) {
+  Cloud.onChange = (kind, entry) => {
+    const verb = kind === "add" ? "写下" : kind === "edit" ? "修改" : "删除"
+    logVisit(kind, `${verb}${visitEntryLabel(entry)}「${visitNameOf(entry)}」`)
+  }
+}
+
+// 读想你：哪一封在屏幕里停留了 1.5 秒以上，就算读了一次
+let letterWatch = null
+function watchLetters() {
+  if (letterWatch) letterWatch.disconnect()
+  letterWatch = null
+  if (!("IntersectionObserver" in window)) return
+  const nodes = document.querySelectorAll(".missive[data-eid]")
+  if (!nodes.length) return
+  const timers = new Map()
+  letterWatch = new IntersectionObserver((records) => {
+    records.forEach((r) => {
+      const id = r.target.dataset.eid
+      const seen = r.isIntersecting && (r.intersectionRatio >= 0.55 || r.intersectionRect.height >= window.innerHeight * 0.5)
+      if (seen && !timers.has(id) && !visitLive.letters.has(id)) {
+        timers.set(id, window.setTimeout(() => {
+          timers.delete(id)
+          visitLive.letters.add(id)
+          logVisit("letter", `读想你「${visitNameOf(state.entries.find((item) => item.id === id))}」`)
+        }, 1500))
+      } else if (!seen && timers.has(id)) {
+        window.clearTimeout(timers.get(id))
+        timers.delete(id)
+      }
+    })
+  }, { threshold: [0, 0.3, 0.55, 0.8] })
+  nodes.forEach((node) => letterWatch.observe(node))
+}
+
+// 网页里自己打开的视频（带播放条的）：开始播放、播到结尾，各记一次；放映里的背景视频不算
+function videoTitle() {
+  return visitLive.sheetTitle || "视频"
+}
+document.addEventListener("play", (event) => {
+  const v = event.target
+  if (!(v instanceof HTMLVideoElement) || !v.controls || v.closest(".show-root")) return
+  logVisit("video", `播放视频「${videoTitle()}」`)
+}, true)
+document.addEventListener("ended", (event) => {
+  const v = event.target
+  if (!(v instanceof HTMLVideoElement) || !v.controls || v.closest(".show-root")) return
+  logVisit("video", `看完视频「${videoTitle()}」`)
+}, true)
 
 function visitUseName(tab) {
   if (tab === "dates") return "纪念"
@@ -3810,12 +3926,15 @@ function markVisitUse(name) {
 async function sendVisitBeat() {
   if (!visitLive.id || !window.Cloud || !Cloud.on() || !Cloud.key()) return
   try {
+    const count = visitLive.events.length
     await Cloud.visit({
       visitId: visitLive.id,
       lasted: visitLived(),
       uses: visitLive.uses.slice(),
+      events: count !== visitLive.sent ? visitLive.events.slice() : undefined,
       did: visitDeviceId()
     })
+    visitLive.sent = count
   } catch (error) {}
 }
 
@@ -3934,6 +4053,7 @@ function switchTab(tab) {
   if (tab === "her") tab = "us"
   if (tab === "add" && !canWrite()) return
   markVisitUse(visitUseName(tab))
+  if (visitUseName(tab)) logVisit("page", `进入「${visitUseName(tab)}」`)
   let archive = ""
   let next = tab
   if (tab === "dates") {
@@ -4050,6 +4170,7 @@ async function onMainClick(event) {
     return
   }
   if (act.dataset.act === "dl-show") {
+    logVisit("dl", "点了下载刚才那一遍")
     // 微信里不能直接下载文件，提示换浏览器；其它浏览器走链接本身（文件带 attachment 头，会直接开始下载）
     if (/MicroMessenger/i.test(navigator.userAgent)) {
       event.preventDefault()
