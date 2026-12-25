@@ -187,10 +187,22 @@ aside, main {
   gap: 8px;
 }
 .person b, .row b { font-weight: 500; }
-.person em, .ip, .day {
+.person em, .day {
   font-style: normal;
   color: var(--muted);
   font-size: 12px;
+}
+button.ip {
+  display: inline;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
 }
 .day {
   margin: 10px 0 4px;
