@@ -309,7 +309,12 @@ async function recordVisit(event, who, body) {
     if (recent.length) return Number(recent[0].id || 0)
     const device = describeDevice(ua, readDeviceHint(body))
     const rows = await runSql(`INSERT INTO public.visits (opened_at, who, ip, ua, device, did, lasted_ms, last_seen, features) VALUES (${lit(now)}, ${lit(who)}, ${lit(ip)}, ${lit(ua)}, ${lit(device)}, ${lit(did)}, 0, ${lit(now)}, '') RETURNING id`)
-    const id = rows[0] && rows[0].id
+    let id = rows[0] && rows[0].id
+    if (!id) {
+      // 这个数据库的 INSERT ... RETURNING 偶尔不返回行：按刚写入的条件再查一次编号，不然网页拿到 0，之后的时长和功能记不上
+      const again = await runSql(`SELECT id FROM public.visits WHERE who=${lit(who)} AND opened_at=${lit(now)} AND ${did ? `did=${lit(did)}` : `ip=${lit(ip)}`} ORDER BY id DESC LIMIT 1`)
+      id = again[0] && again[0].id
+    }
     await saveVisitGeo(id, ip).catch(() => {})
     return Number(id || 0)
   } catch (error) {
