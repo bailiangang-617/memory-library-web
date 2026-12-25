@@ -1939,6 +1939,12 @@ body.is-tale .film-cap {
   color: var(--ink);
   font-weight: 600;
 }
+.visit-row .stay,
+.visit-row em.stay {
+  display: block;
+  margin-top: 2px;
+  color: var(--accent);
+}
 .visit-hint { margin: 4px 0 0; }
 .visit-logs {
   list-style: none;
