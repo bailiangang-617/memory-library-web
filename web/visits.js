@@ -52,6 +52,21 @@ function didLine(item) {
   return id ? `设备号 ${id}` : "设备号 无"
 }
 
+function lastedLabel(ms) {
+  const sec = Math.round(Number(ms || 0) / 1000)
+  if (!sec) return "时长未知"
+  if (sec < 60) return `${sec}秒`
+  const min = Math.floor(sec / 60)
+  const rest = sec % 60
+  if (min < 60) return rest ? `${min}分${rest}秒` : `${min}分钟`
+  return `${Math.floor(min / 60)}小时${min % 60}分`
+}
+
+function usesLabel(item) {
+  const text = String(item.uses || "").split(/[,，]/).map((part) => part.trim()).filter(Boolean)
+  return text.length ? text.join(" / ") : "还没记下用过什么"
+}
+
 function deviceOf(item) {
   if (item.device) return String(item.device)
   const text = String(item.ua || "")
@@ -123,7 +138,7 @@ function inRange(item) {
 }
 
 function blobOf(item) {
-  return [item.ip, item.region, item.city, item.isp, whoLabel(item.who), deviceOf(item), placeOf(item), item.did].join(" ").toLowerCase()
+  return [item.ip, item.region, item.city, item.isp, whoLabel(item.who), deviceOf(item), placeOf(item), item.did, item.uses].join(" ").toLowerCase()
 }
 
 function roster() {
@@ -261,6 +276,7 @@ function paint() {
         <div class="row-top"><b>${escapeHtml(formatStamp(item.at))}</b><span class="who">${escapeHtml(whoLabel(item.who))}</span></div>
         <div>${escapeHtml(deviceOf(item))} · ${escapeHtml(placeOf(item))}</div>
         <span class="did-line">${escapeHtml(didLine(item))}</span>
+        <span class="stay">${escapeHtml(lastedLabel(item.lasted))} · ${escapeHtml(usesLabel(item))}</span>
         <button type="button" class="ip" data-ip="${escapeHtml(item.ip || "")}">${escapeHtml(item.ip || "没有IP")}${ispOf(item.isp) ? ` · ${escapeHtml(ispOf(item.isp))}` : ""}</button>
       </article>`
     }).join("")

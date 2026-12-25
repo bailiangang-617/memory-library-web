@@ -27,7 +27,8 @@ const Cloud = {
           "Content-Type": "application/json",
           "X-Moments-Key": key
         },
-        body: JSON.stringify({ action, key, ...payload })
+        body: JSON.stringify({ action, key, ...payload }),
+        keepalive: action === "visit"
       })
       const text = await res.text()
       let data = {}
@@ -236,8 +237,9 @@ const Cloud = {
   },
 
   async visit(payload) {
-    if (!this.key()) return
-    await this.call("visit", payload || {})
+    if (!this.key()) return 0
+    const data = await this.call("visit", payload || {})
+    return Number(data.visitId || 0)
   },
 
   async visits() {

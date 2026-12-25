@@ -82,6 +82,9 @@ async function ensureVisitsTable() {
   try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS isp TEXT") } catch (error) {}
   try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS device TEXT") } catch (error) {}
   try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS did TEXT") } catch (error) {}
+  try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS lasted_ms BIGINT") } catch (error) {}
+  try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS last_seen BIGINT") } catch (error) {}
+  try { await runSql("ALTER TABLE public.visits ADD COLUMN IF NOT EXISTS features TEXT") } catch (error) {}
   visitsReady = true
 }
 
@@ -243,7 +246,9 @@ function mapVisit(row) {
     city: row.city || "",
     isp: row.isp || "",
     device: row.device || describeDevice(row.ua),
-    did: row.did || row.DID || ""
+    did: row.did || row.DID || "",
+    lasted: Number(row.lasted_ms || 0),
+    uses: row.features || ""
   }
 }
 
@@ -257,24 +262,58 @@ function isToolUa(ua) {
   return /curl|wget|python-requests|httpie|postman|okhttp/i.test(String(ua || ""))
 }
 
+function readFeatures(list) {
+  const allow = { 我们: 1, 纪念: 1, 想你: 1, 写下: 1, 放映: 1, 看照片: 1, 来访: 1, 音乐: 1 }
+  if (!Array.isArray(list)) return []
+  const out = []
+  list.forEach((item) => {
+    const name = String(item || "").trim()
+    if (allow[name] && !out.includes(name)) out.push(name)
+  })
+  return out.slice(0, 8)
+}
+
+function mergeFeatures(oldText, names) {
+  const old = String(oldText || "").split(/[,，]/).map((item) => item.trim()).filter(Boolean)
+  const out = []
+  old.concat(names || []).forEach((name) => {
+    if (name && !out.includes(name)) out.push(name)
+  })
+  return out.slice(0, 8).join(",")
+}
+
+async function touchVisit(body) {
+  const id = Number(body && body.visitId || 0)
+  if (!id) return
+  await ensureVisitsTable()
+  const lasted = Math.max(0, Math.min(8 * 60 * 60 * 1000, Number(body.lasted) || 0))
+  const names = readFeatures(body.uses)
+  const now = Date.now()
+  const rows = await runSql(`SELECT id, features FROM public.visits WHERE id=${lit(id)} LIMIT 1`)
+  if (!rows.length) return
+  const features = mergeFeatures(rows[0].features, names)
+  await runSql(`UPDATE public.visits SET last_seen=${lit(now)}, lasted_ms=GREATEST(COALESCE(lasted_ms,0), ${lit(lasted)}), features=${lit(features)} WHERE id=${lit(id)}`)
+}
+
 async function recordVisit(event, who, body) {
   try {
     await ensureVisitsTable()
     const ip = visitorIp(event)
     const ua = visitorUa(event)
-    if (isToolUa(ua)) return
+    if (isToolUa(ua)) return 0
     const now = Date.now()
     const did = readDid(body)
     const recent = did
       ? await runSql(`SELECT id FROM public.visits WHERE who=${lit(who)} AND did=${lit(did)} AND opened_at>${lit(now - 15 * 1000)} LIMIT 1`)
       : await runSql(`SELECT id FROM public.visits WHERE who=${lit(who)} AND ip=${lit(ip)} AND opened_at>${lit(now - 15 * 1000)} LIMIT 1`)
-    if (recent.length) return
+    if (recent.length) return Number(recent[0].id || 0)
     const device = describeDevice(ua, readDeviceHint(body))
-    const rows = await runSql(`INSERT INTO public.visits (opened_at, who, ip, ua, device, did) VALUES (${lit(now)}, ${lit(who)}, ${lit(ip)}, ${lit(ua)}, ${lit(device)}, ${lit(did)}) RETURNING id`)
+    const rows = await runSql(`INSERT INTO public.visits (opened_at, who, ip, ua, device, did, lasted_ms, last_seen, features) VALUES (${lit(now)}, ${lit(who)}, ${lit(ip)}, ${lit(ua)}, ${lit(device)}, ${lit(did)}, 0, ${lit(now)}, '') RETURNING id`)
     const id = rows[0] && rows[0].id
     await saveVisitGeo(id, ip).catch(() => {})
+    return Number(id || 0)
   } catch (error) {
-    // 记不上也不挡住翻开
+    return 0
   }
 }
 
@@ -596,8 +635,12 @@ exports.main = async (event = {}) => {
     }
 
     if (body.action === "visit") {
-      await recordVisit(event, canWrite ? "edit" : "view", body)
-      return ok({})
+      if (body.visitId) {
+        await touchVisit(body)
+        return ok({})
+      }
+      const visitId = await recordVisit(event, canWrite ? "edit" : "view", body)
+      return ok({ visitId })
     }
 
     if (body.action === "visits") {
@@ -606,11 +649,11 @@ exports.main = async (event = {}) => {
       await backfillVisitGeo()
       const q = String(body.q || "").trim().replace(/[%_]/g, "")
       const whoFilter = body.who === "edit" || body.who === "view" ? body.who : ""
-      let sql = "SELECT opened_at, who, ip, ua, region, city, isp, device, did FROM public.visits WHERE (ua IS NULL OR (ua NOT ILIKE '%curl%' AND ua NOT ILIKE '%python-requests%' AND ua NOT ILIKE '%wget%'))"
+      let sql = "SELECT opened_at, who, ip, ua, region, city, isp, device, did, lasted_ms, features FROM public.visits WHERE (ua IS NULL OR (ua NOT ILIKE '%curl%' AND ua NOT ILIKE '%python-requests%' AND ua NOT ILIKE '%wget%'))"
       if (whoFilter) sql += ` AND who=${lit(whoFilter)}`
       if (q) {
         const like = lit(`%${q}%`)
-        sql += ` AND (ip ILIKE ${like} OR region ILIKE ${like} OR city ILIKE ${like} OR isp ILIKE ${like} OR ua ILIKE ${like} OR device ILIKE ${like})`
+        sql += ` AND (ip ILIKE ${like} OR region ILIKE ${like} OR city ILIKE ${like} OR isp ILIKE ${like} OR ua ILIKE ${like} OR device ILIKE ${like} OR features ILIKE ${like})`
       }
       sql += " ORDER BY opened_at DESC LIMIT 200"
       const rows = await runSql(sql)

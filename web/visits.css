@@ -230,6 +230,12 @@ button.ip {
   color: var(--ink);
   font-weight: 600;
 }
+.stay {
+  display: block;
+  margin-top: 2px;
+  color: var(--accent);
+  font-size: 12px;
+}
 .day {
   margin: 10px 0 4px;
   letter-spacing: 0.12em;

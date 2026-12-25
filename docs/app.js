@@ -2428,6 +2428,7 @@ function openPeek(index) {
   const tile = state.sheetGallery[index]
   const peek = $("peek")
   if (!tile || !peek) return
+  markVisitUse("看照片")
   state.peek = index
   const file = tile.file
   const n = state.sheetGallery.length
@@ -2735,6 +2736,16 @@ function recentComposeHtml() {
 let visitCache = []
 let visitFilter = { q: "", who: "", ip: "", range: "7d", from: "", to: "" }
 
+function visitLastedLabel(ms) {
+  const sec = Math.round(Number(ms || 0) / 1000)
+  if (!sec) return ""
+  if (sec < 60) return `${sec}秒`
+  const min = Math.floor(sec / 60)
+  const rest = sec % 60
+  if (min < 60) return rest ? `${min}分${rest}秒` : `${min}分钟`
+  return `${Math.floor(min / 60)}小时${min % 60}分`
+}
+
 function visitDeviceId() {
   const key = "om_did"
   try {
@@ -2931,6 +2942,7 @@ function visitLogHtml(visits) {
       </div>
       <strong class="visit-device">${escapeHtml(device)}</strong>
       <span class="did-line">${item.did ? `设备号 ${escapeHtml(item.did)}` : "设备号 无"}</span>
+      <em class="stay">${item.lasted ? escapeHtml(visitLastedLabel(item.lasted)) : "时长未知"}${item.uses ? ` · ${escapeHtml(String(item.uses).replace(/,/g, " / "))}` : " · 还没记下用过什么"}</em>
       ${hideIp ? "" : `<button type="button" class="visit-ip" data-visit-ip="${escapeHtml(item.ip || "")}">${escapeHtml(ip)}</button>`}
     </li>`)
   })
@@ -2986,6 +2998,7 @@ async function fillVisitLog() {
 
 function openVisitSheet() {
   if (!canWrite()) return
+  markVisitUse("来访")
   const sheet = $("sheet")
   if (!sheet) return
   visitFilter = { q: "", who: "", ip: "", range: "7d", from: "", to: "" }
@@ -3560,6 +3573,7 @@ function startBgm() {
 }
 
 function toggleBgm() {
+  markVisitUse("音乐")
   const audio = $("bgm")
   const btn = $("bgm-btn")
   if (!audio || !btn) return
@@ -3704,6 +3718,7 @@ function showSplash(on) {
 
 // 数据已就绪：让主界面留在放映后面（先不渲染），直接开始放映
 function beginShow() {
+  markVisitUse("放映")
   $("gate").classList.add("hidden")
   $("app").classList.remove("hidden")
   if (startShow()) {
@@ -3724,6 +3739,7 @@ function startShowExport() {
 }
 
 function openTheBook() {
+  markVisitUse("我们")
   const folio = $("folio")
   $("gate").classList.add("hidden")
   $("app").classList.remove("hidden")
@@ -3759,9 +3775,79 @@ async function unlock() {
   await openShowFast()
 }
 
+const visitLive = { id: 0, start: 0, seen: 0, freeze: 0, uses: [], timer: 0, watch: false }
+
+function visitUseName(tab) {
+  if (tab === "dates") return "纪念"
+  if (tab === "toyou") return "想你"
+  if (tab === "add") return "写下"
+  if (tab === "us" || tab === "door") return "我们"
+  return ""
+}
+
+function visitLived() {
+  if (!visitLive.start) return 0
+  const extra = visitLive.seen ? Date.now() - visitLive.seen : 0
+  return Math.min(8 * 60 * 60 * 1000, visitLive.freeze + extra)
+}
+
+function pauseVisitClock() {
+  if (!visitLive.seen) return
+  visitLive.freeze += Date.now() - visitLive.seen
+  visitLive.seen = 0
+}
+
+function resumeVisitClock() {
+  visitLive.seen = Date.now()
+}
+
+function markVisitUse(name) {
+  if (!name || visitLive.uses.includes(name)) return
+  visitLive.uses.push(name)
+  sendVisitBeat()
+}
+
+async function sendVisitBeat() {
+  if (!visitLive.id || !window.Cloud || !Cloud.on() || !Cloud.key()) return
+  try {
+    await Cloud.visit({
+      visitId: visitLive.id,
+      lasted: visitLived(),
+      uses: visitLive.uses.slice(),
+      did: visitDeviceId()
+    })
+  } catch (error) {}
+}
+
+function startVisitWatch() {
+  if (visitLive.timer) window.clearInterval(visitLive.timer)
+  visitLive.timer = window.setInterval(() => sendVisitBeat(), 20000)
+  if (visitLive.watch) return
+  visitLive.watch = true
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      pauseVisitClock()
+      sendVisitBeat()
+    } else resumeVisitClock()
+  })
+  window.addEventListener("pagehide", () => {
+    pauseVisitClock()
+    sendVisitBeat()
+  })
+}
+
 async function pingVisit() {
   if (!window.Cloud || !Cloud.on() || !Cloud.key()) return
-  try { await Cloud.visit({ device: visitDeviceHint(), did: visitDeviceId() }) } catch (error) {}
+  try {
+    const id = await Cloud.visit({ device: visitDeviceHint(), did: visitDeviceId() })
+    if (!id) return
+    visitLive.id = id
+    visitLive.start = Date.now()
+    visitLive.seen = Date.now()
+    visitLive.freeze = 0
+    startVisitWatch()
+    sendVisitBeat()
+  } catch (error) {}
 }
 
 function onSheetClick(event) {
@@ -3843,6 +3929,7 @@ function onSheetClick(event) {
 function switchTab(tab) {
   if (tab === "her") tab = "us"
   if (tab === "add" && !canWrite()) return
+  markVisitUse(visitUseName(tab))
   let archive = ""
   let next = tab
   if (tab === "dates") {
