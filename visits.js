@@ -1,6 +1,8 @@
 const EDIT_KEY = "heziqing"
+const PAGE_SIZE = 20
 let cache = []
-let filter = { q: "", who: "", ip: "", range: "7d", from: "", to: "" }
+let filter = { q: "", who: "", ip: "", sig: "", range: "7d", from: "", to: "" }
+let page = 1
 let timer = 0
 
 function $(id) {
@@ -125,24 +127,45 @@ function roster() {
   })
 }
 
+function screenOf(item) {
+  const found = String(deviceOf(item) || "").match(/(\d+)[x×](\d+)/)
+  return found ? `${found[1]}×${found[2]}` : ""
+}
+
+function sigOf(item) {
+  const screen = screenOf(item)
+  const kind = String(deviceOf(item) || "").replace(/\s*·\s*\d+[x×]\d+/, "").trim()
+  if (screen) return `${kind}|${screen}`
+  return `ip:${item.ip || "none"}`
+}
+
 function rows() {
-  return roster().filter((item) => !filter.ip || item.ip === filter.ip)
+  return roster().filter((item) => {
+    if (filter.ip && item.ip !== filter.ip) return false
+    if (filter.sig && sigOf(item) !== filter.sig) return false
+    return true
+  })
 }
 
 function peopleOf(list) {
   const map = new Map()
   list.forEach((item) => {
-    const key = item.ip || "没有IP"
+    const key = sigOf(item)
     let group = map.get(key)
     if (!group) {
-      group = { ip: item.ip || "", last: item, count: 0, whos: new Set() }
+      group = { sig: key, last: item, count: 0, whos: new Set(), ips: new Set() }
       map.set(key, group)
     }
     group.count += 1
     if (item.who) group.whos.add(item.who)
+    if (item.ip) group.ips.add(item.ip)
     if (Number(item.at || 0) > Number(group.last.at || 0)) group.last = item
   })
   return Array.from(map.values())
+}
+
+function resetPage() {
+  page = 1
 }
 
 function dayKey(stamp) {
@@ -178,23 +201,29 @@ function paint() {
   const ips = new Set(list.map((item) => item.ip).filter(Boolean))
   const views = list.filter((item) => item.who === "view").length
   const edits = list.filter((item) => item.who === "edit").length
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
+  if (page > pages) page = pages
+  if (page < 1) page = 1
+  const start = (page - 1) * PAGE_SIZE
+  const slice = shown.slice(start, start + PAGE_SIZE)
   $("dates").classList.toggle("hidden", filter.range !== "custom")
   $("stats").innerHTML = `
     <div class="stat"><em>次数</em><b>${list.length}</b></div>
-    <div class="stat"><em>来访</em><b>${ips.size}</b></div>
+    <div class="stat"><em>出口</em><b>${ips.size}</b></div>
     <div class="stat"><em>只能看</em><b>${views}</b></div>
     <div class="stat"><em>能改</em><b>${edits}</b></div>
   `
   $("people").innerHTML = groups.length
     ? groups.map((group) => {
-      const on = filter.ip && filter.ip === group.ip
+      const on = filter.sig && filter.sig === group.sig
       const last = group.last
       const who = Array.from(group.whos).map(whoLabel).join(" / ")
-      const isp = ispOf(last.isp)
-      return `<button type="button" class="person${on ? " on" : ""}" data-ip="${escapeHtml(group.ip)}">
-        <span class="person-top"><b>${escapeHtml(placeOf(last))}${isp ? ` · ${escapeHtml(isp)}` : ""}</b><em>${group.count}次</em></span>
-        <span>${escapeHtml(deviceOf(last))}${who ? ` · ${escapeHtml(who)}` : ""}</span>
-        <span class="ip">${escapeHtml(group.ip || "没有IP")} · ${escapeHtml(formatStamp(last.at))}</span>
+      const ipCount = group.ips.size
+      const hint = ipCount > 1 ? `${ipCount} 个出口 · 特征相同` : (Array.from(group.ips)[0] || "没有IP")
+      return `<button type="button" class="person${on ? " on" : ""}" data-sig="${escapeHtml(group.sig)}">
+        <span class="person-top"><b>${escapeHtml(deviceOf(last))}</b><em>${group.count}次</em></span>
+        <span>${escapeHtml(placeOf(last))}${who ? ` · ${escapeHtml(who)}` : ""}</span>
+        <span class="ip">${escapeHtml(hint)} · ${escapeHtml(formatStamp(last.at))}</span>
       </button>`
     }).join("")
     : `<p class="muted">这段时间没有来访。</p>`
@@ -203,18 +232,28 @@ function paint() {
   if (!shown.length) html += `<p class="muted">没有符合的记录。</p>`
   else {
     let last = ""
-    html += shown.map((item) => {
+    html += slice.map((item) => {
       const day = dayLabel(item.at)
       const head = day && day !== last ? `<p class="day">${escapeHtml(day)}</p>` : ""
       last = day
       return `${head}<article class="row is-${escapeHtml(item.who || "unknown")}">
         <div class="row-top"><b>${escapeHtml(formatStamp(item.at))}</b><span class="who">${escapeHtml(whoLabel(item.who))}</span></div>
-        <div>${escapeHtml(deviceOf(item))}</div>
-        ${filter.ip ? "" : `<button type="button" class="ip" data-ip="${escapeHtml(item.ip || "")}">${escapeHtml(item.ip || "没有IP")}</button>`}
+        <div>${escapeHtml(deviceOf(item))} · ${escapeHtml(placeOf(item))}</div>
+        <button type="button" class="ip" data-ip="${escapeHtml(item.ip || "")}">${escapeHtml(item.ip || "没有IP")}${ispOf(item.isp) ? ` · ${escapeHtml(ispOf(item.isp))}` : ""}</button>
       </article>`
     }).join("")
   }
   $("list").innerHTML = html
+  const pager = $("pager")
+  if (pager) {
+    pager.innerHTML = shown.length
+      ? `<span>${start + 1}-${Math.min(shown.length, start + PAGE_SIZE)} / ${shown.length} 次 · 第 ${page} / ${pages} 页</span>
+        <span class="pager-btns">
+          <button type="button" class="chip" data-page="prev"${page <= 1 ? " disabled" : ""}>上一页</button>
+          <button type="button" class="chip" data-page="next"${page >= pages ? " disabled" : ""}>下一页</button>
+        </span>`
+      : ""
+  }
   document.querySelectorAll("[data-range]").forEach((btn) => {
     btn.classList.toggle("on", btn.dataset.range === filter.range)
   })
@@ -265,19 +304,30 @@ $("gate-input").addEventListener("keydown", (event) => {
 $("refresh").addEventListener("click", load)
 $("q").addEventListener("input", (event) => {
   filter.q = event.target.value || ""
+  resetPage()
   paint()
 })
 $("from").addEventListener("change", () => {
   filter.from = $("from").value || ""
   filter.range = "custom"
+  resetPage()
   paint()
 })
 $("to").addEventListener("change", () => {
   filter.to = $("to").value || ""
   filter.range = "custom"
+  resetPage()
   paint()
 })
 document.addEventListener("click", (event) => {
+  const turn = event.target.closest("[data-page]")
+  if (turn) {
+    if (turn.disabled) return
+    page += turn.dataset.page === "next" ? 1 : -1
+    paint()
+    $("list")?.scrollTo(0, 0)
+    return
+  }
   const range = event.target.closest("[data-range]")
   if (range) {
     filter.range = range.dataset.range || "7d"
@@ -287,12 +337,23 @@ document.addEventListener("click", (event) => {
       $("from").value = ""
       $("to").value = ""
     }
+    resetPage()
     paint()
     return
   }
   const who = event.target.closest("[data-who]")
   if (who) {
     filter.who = who.dataset.who || ""
+    resetPage()
+    paint()
+    return
+  }
+  const sig = event.target.closest("[data-sig]")
+  if (sig) {
+    const value = sig.dataset.sig || ""
+    filter.sig = value && value === filter.sig ? "" : value
+    filter.ip = ""
+    resetPage()
     paint()
     return
   }
@@ -300,6 +361,8 @@ document.addEventListener("click", (event) => {
   if (ip) {
     const value = ip.dataset.ip || ""
     filter.ip = value && value === filter.ip ? "" : value
+    filter.sig = ""
+    resetPage()
     paint()
   }
 })

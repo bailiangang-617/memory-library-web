@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>来访</title>
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="stylesheet" href="./visits.css?v=20261225b" />
+  <link rel="stylesheet" href="./visits.css?v=20261225c" />
 </head>
 <body>
   <div id="gate" class="gate">
@@ -31,6 +31,7 @@
       </div>
     </header>
     <section id="stats" class="stats"></section>
+    <p class="note">同一部手机会换好几个出口 IP，尤其是移动流量。左侧按设备特征归在一起，特征相同只说明「很像」，不能当成同一部手机的证明。</p>
     <section class="filters">
       <div class="chips" id="range-chips">
         <button type="button" class="chip" data-range="today">今天</button>
@@ -59,12 +60,13 @@
       <main>
         <div id="days"></div>
         <div id="list"></div>
+        <div id="pager" class="pager"></div>
       </main>
     </section>
   </div>
 
   <script src="./cloud-config.js?v=20260912k"></script>
   <script src="./cloud.js?v=20261223i"></script>
-  <script src="./visits.js?v=20261225b"></script>
+  <script src="./visits.js?v=20261225c"></script>
 </body>
 </html>
