@@ -2435,7 +2435,7 @@ function openPeek(index) {
   const peek = $("peek")
   if (!tile || !peek) return
   markVisitUse("看照片")
-  logVisit("photo", `放大看照片「${videoTitle()}」`)
+  logVisit("photo", peekLogText(tile, index, state.sheetGallery.length))
   state.peek = index
   const file = tile.file
   const n = state.sheetGallery.length
@@ -3879,18 +3879,33 @@ function watchLetters() {
 }
 
 // 网页里自己打开的视频（带播放条的）：开始播放、播到结尾，各记一次；放映里的背景视频不算
-function videoTitle() {
-  return visitLive.sheetTitle || "视频"
+// 说清楚是哪一类内容里的哪一个：想你「标题」/ 照片集「标题」，以及第几个
+function visitWhere(entry) {
+  if (!entry) return visitLive.sheetTitle ? `「${visitLive.sheetTitle}」` : ""
+  return `${visitEntryLabel(entry)}「${visitNameOf(entry)}」`
+}
+function peekLogText(tile, index, n) {
+  const isVideo = Boolean(tile && tile.file && String(tile.file.mime || "").startsWith("video/"))
+  const where = visitWhere(tile && tile.entry)
+  const nth = n > 1 ? `，第 ${index + 1}/${n} 个` : ""
+  return `放大看${isVideo ? "视频" : "照片"}（${where || "未知位置"}${nth}）`
+}
+function videoWhere(video) {
+  if (video && video.closest("#peek")) {
+    const tile = state.sheetGallery[state.peek]
+    if (tile) return visitWhere(tile.entry)
+  }
+  return visitLive.sheetTitle ? `「${visitLive.sheetTitle}」` : "页面里"
 }
 document.addEventListener("play", (event) => {
   const v = event.target
   if (!(v instanceof HTMLVideoElement) || !v.controls || v.closest(".show-root")) return
-  logVisit("video", `播放视频「${videoTitle()}」`)
+  logVisit("video", `播放视频（${videoWhere(v)}）`)
 }, true)
 document.addEventListener("ended", (event) => {
   const v = event.target
   if (!(v instanceof HTMLVideoElement) || !v.controls || v.closest(".show-root")) return
-  logVisit("video", `看完视频「${videoTitle()}」`)
+  logVisit("video", `看完视频（${videoWhere(v)}）`)
 }, true)
 
 function visitUseName(tab) {
